@@ -21,7 +21,7 @@ ${p}aluguel — ver aluguel
 
 🎨 *FIGURINHAS*
 ${p}s — virar figurinha
-${p}s_audio — figurinha + áudio
+${p}figaudio — figurinha com som
 ${p}figaleatoria — figurinha aleatória
 ${p}brat <texto> — figurinha brat
 ${p}emojimix — misturar 2 emojis
@@ -88,5 +88,5 @@ ${p}citacao — citação famosa
 ${p}reflexao — reflexão
 ${p}mensagempositiva — mensagem positiva
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

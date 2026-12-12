@@ -9,7 +9,7 @@ Figurinha e utilidades.
 
 🎨 *FIGURINHAS E CRIAÇÃO*
 ${p}s — virar figurinha
-${p}s_audio — figurinha + áudio
+${p}figaudio — figurinha com som
 ${p}figaleatoria — figurinha aleatória
 ${p}ttp <texto> — texto vira figurinha
 ${p}brat <texto> — figurinha brat
@@ -146,5 +146,5 @@ ${p}equacao — equação 2º grau
 ${p}raiz — raiz quadrada
 ${p}potencia — potência
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

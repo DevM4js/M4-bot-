@@ -62,4 +62,19 @@ function topAtivos(n){
     return {id, nome:u.nome||id.replace(/[^0-9]/g,''), xp:u.xp, msgs:u.msgs||0, level, rank:rankDe(level)};
   }).sort((a,b)=>b.msgs-a.msgs).slice(0,n);
 }
-module.exports={get,award,top,topAtivos,levelDe,rankDe,xpParaProximo,XP_POR_MSG,XP_POR_NIVEL,COOLDOWN_MS};
+// Soma (ou tira, delta negativo) XP direto, sem cooldown: usado
+// pelo $boss (recompensa) e pelo dono ($addnivel/$tirarnivel).
+// Nunca fica negativo. Devolve o estado novo da pessoa.
+function addXP(id,delta,nome){
+  if(!idValido(id)) return null;
+  const d=db.read('xp.json',{});
+  const u=d[id]||{xp:0,msgs:0,nome:'',ultimo:0};
+  const nivelAntes=levelDe(u.xp);
+  u.xp=Math.max(0,(u.xp||0)+Math.floor(delta||0));
+  if(nome) u.nome=nome;
+  d[id]=u;
+  db.write('xp.json',d);
+  const level=levelDe(u.xp);
+  return {xp:u.xp, msgs:u.msgs||0, nome:u.nome||'', level, rank:rankDe(level), subiu:level>nivelAntes};
+}
+module.exports={get,award,addXP,top,topAtivos,levelDe,rankDe,xpParaProximo,XP_POR_MSG,XP_POR_NIVEL,COOLDOWN_MS};

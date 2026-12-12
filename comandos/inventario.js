@@ -2,5 +2,26 @@
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 const { responder } = require('../utils/header');
 const vida=require('../utils/vida');
-module.exports={name:'inventario',aliases:[],description:'RPG',
- async run(sock,msg,args){ const r=require('../utils/rpg'); const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; } await responder(sock,msg.key.remoteJid,msg,`🎒 Inventario: ${u.inventario.length?u.inventario.join(', '):'vazio'}\nUse $loja para comprar.`); } };
+const r=require('../utils/rpg');
+module.exports={name:'inventario',aliases:['mochila','inv'],description:'Seus itens do RPG',
+ async run(sock,msg){
+  const {u}=r.resolverConta(msg,sock);
+  if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
+  const equipados=new Set(Object.values(u.equipado||{}));
+  const contagem={};
+  for(const idItem of u.inventario) contagem[idItem]=(contagem[idItem]||0)+1;
+  const linhas=Object.entries(contagem).map(([idItem,qtd])=>{
+    const item=r.itemPorId(idItem);
+    if(!item) return `• ${idItem}${qtd>1?` x${qtd}`:''}`;
+    const poder=r.descricaoItem(item);
+    return `${item.emoji} *${item.nome}*${qtd>1?` x${qtd}`:''} (${poder})${equipados.has(idItem)?' ✅ equipado':''}`;
+  });
+  await responder(sock,msg.key.remoteJid,msg,
+`🎒 *SEU INVENTÁRIO*
+💰 ${u.moedas} moedas • ❤️ ${u.vida}/${r.vidaMax(u)} HP
+⚔️ Dano: ${r.danoTotal(u)} • 🛡️ Defesa: ${r.defesaTotal(u)}
+
+${linhas.length?linhas.join('\n'):'Vazio por enquanto 😅\nCompra armas e armaduras na $loja!'}
+
+Equipar: $equipar <item> • Usar: $usar <item>`);
+ } };

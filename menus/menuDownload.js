@@ -47,5 +47,5 @@ ${p}capa — capa do álbum
 ${p}infoalbum — info do álbum
 ${p}buscarmusica — buscar música
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

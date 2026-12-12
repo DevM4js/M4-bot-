@@ -74,7 +74,7 @@ cd m4-bot
 
 Cole isso no Termux e aperte Enter:
 ```
-git clone https://github.com/D3VM4/M4-bot.git
+git clone https://github.com/DevM4js/M4-bot-.git M4-bot
 ```
 
 O que isso faz: baixa todos os arquivos do bot do GitHub
@@ -356,7 +356,7 @@ git pull
 É igual, só muda que você usa o terminal do PC.
 Instale o Node.js e o Git no PC, depois:
 ```
-git clone https://github.com/D3VM4/M4-bot.git
+git clone https://github.com/DevM4js/M4-bot-.git M4-bot
 cd M4-bot
 bash install.sh
 npm start

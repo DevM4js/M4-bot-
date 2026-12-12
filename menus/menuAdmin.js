@@ -90,5 +90,5 @@ ${p}fechargrupo — fechar o grupo
 ${p}abrirgrupo — abrir o grupo
 ${p}avisoadm — avisar os ADMs
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

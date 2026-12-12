@@ -57,5 +57,5 @@ ${p}iaprova — questões de prova
 ${p}iaresumo — resume texto
 ${p}iacorrecao — corrige português
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

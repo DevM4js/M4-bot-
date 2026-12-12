@@ -22,6 +22,6 @@ ${p}vipgp @pessoa — VIP só neste grupo
 ${p}addpremium @pessoa — dar VIP geral
 ${p}removepremium @pessoa — tirar VIP geral
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`;
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`;
 }
 module.exports = { texto };

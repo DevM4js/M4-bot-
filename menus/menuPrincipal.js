@@ -22,7 +22,7 @@ function blocoUsuario(msg, sock) {
 }
 function texto(msg, sock) {
   const p = config.prefix;
-  return `╭━━━『 ☠️ M4 BOT ☠️ 』━━━╮
+  return `╭━━━『 ☠️ ${config.botName} ☠️ 』━━━╮
 
 ${blocoUsuario(msg, sock)}
 
@@ -58,6 +58,6 @@ ${p}menudono
 🔞 Menu 18 👑 VIP
 ${p}menu18
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`;
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`;
 }
 module.exports = { texto, blocoUsuario };

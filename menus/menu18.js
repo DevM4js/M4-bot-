@@ -37,5 +37,5 @@ ${p}amarrar @pessoa — amarrar
 ${p}surra @pessoa — surra picante
 ${p}lamber @pessoa — lamber
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

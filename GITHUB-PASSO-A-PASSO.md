@@ -12,7 +12,7 @@ Crie voce, que leva 1 minuto, e depois o Muse envia os arquivos.
 
 ## 2. Dar acesso ao Muse
 1. Abra https://github.com/apps/meta-muse-ai/installations/new
-2. Escolha a conta **D3VM4**
+2. Escolha a conta **DevM4js**
 3. Em "Repository access", escolha **Only select repositories** e marque `m4-bot`
    (ou "All repositories", se preferir)
 4. Clique em **Install / Save**

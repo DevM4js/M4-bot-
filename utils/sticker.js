@@ -460,16 +460,20 @@ function conferirMidiaPreparada(conteudo, buffer, mimetype, rotulo) {
   if (faltando.length) throw new Error(rotulo + ' inválida (' + faltando.join(', ') + ')');
 }
 
-async function enviarFigurinhaComSom(sock, jid, webpBuf, audioBuf, msg, bio) {
+async function enviarFigurinhaComSom(sock, jid, webpBuf, audioBuf, msg, bio, opcoes = {}) {
   if (!sock || typeof sock.relayMessage !== 'function') throw new Error('sem relayMessage');
   if (typeof sock.waUploadToServer !== 'function') throw new Error('sem upload de mídia');
   const userJid = sock.user && sock.user.id;
   if (!userJid) throw new Error('sem usuário do bot');
+  // Animada: som de até 5s. Estática (foto + áudio marcado):
+  // o WhatsApp aceita até 10s de som.
+  const animado = opcoes.animado !== false;
+  const maxSegundosAudio = opcoes.maxSegundosAudio || (animado ? 5 : 10);
 
   const audioInfo = analisarAudioOpus(audioBuf);
   if (!audioInfo || audioInfo.sampleRate !== 48000) throw new Error('áudio não é opus 48kHz válido');
-  if (!(audioInfo.segundos > 0) || audioInfo.segundos > 5.5) {
-    throw new Error(`áudio com ${audioInfo.segundos.toFixed(1)}s (máx 5s)`);
+  if (!(audioInfo.segundos > 0) || audioInfo.segundos > maxSegundosAudio + 0.5) {
+    throw new Error(`áudio com ${audioInfo.segundos.toFixed(1)}s (máx ${maxSegundosAudio}s)`);
   }
   if (audioBuf.length > LIMITE_AUDIO_SOM) throw new Error(`áudio com ${audioBuf.length} bytes (grande demais)`);
 
@@ -480,15 +484,15 @@ async function enviarFigurinhaComSom(sock, jid, webpBuf, audioBuf, msg, bio) {
   // liga a figurinha ao som e mostra a bio dela.
   const webp = adicionarExif(webpBuf, pack, author, { soundSha256, emojis: ['🔊'] });
   if (!webp) throw new Error('não consegui gravar o EXIF da figurinha com som');
-  const v = validarFigurinha(webp, { animado: true, maxBytes: LIMITE_ANIMADA, exigirExif: true });
+  const v = validarFigurinha(webp, { animado, maxBytes: animado ? LIMITE_ANIMADA : LIMITE_ESTATICA, exigirExif: true });
   if (!v.ok) throw new Error('figurinha com som inválida: ' + v.motivo);
 
-  console.log(`🔊 $s_audio: montando sound sticker — figurinha ${Math.round(webp.length / 1024)}KB, áudio ${Math.round(audioBuf.length / 1024)}KB (${audioInfo.segundos.toFixed(1)}s), bio "${pack}" / "${author}"`);
+  console.log(`🔊 $figaudio: montando sound sticker ${animado ? 'animada' : 'estática'} — figurinha ${Math.round(webp.length / 1024)}KB, áudio ${Math.round(audioBuf.length / 1024)}KB (${audioInfo.segundos.toFixed(1)}s), bio "${pack}" / "${author}"`);
 
   const { prepareWAMessageMedia, generateWAMessageFromContent } = require('baileys');
   const upload = sock.waUploadToServer.bind(sock);
   const stickerContent = await prepareWAMessageMedia(
-    { sticker: webp, mimetype: 'image/webp', isAnimated: true, width: 512, height: 512 },
+    { sticker: webp, mimetype: 'image/webp', isAnimated: animado, width: 512, height: 512 },
     { upload, jid }
   );
   const audioContent = await prepareWAMessageMedia(
@@ -504,7 +508,7 @@ async function enviarFigurinhaComSom(sock, jid, webpBuf, audioBuf, msg, bio) {
   conferirMidiaPreparada(audioContent && audioContent.audioMessage, audioBuf, 'audio/ogg; codecs=opus', 'áudio');
 
   const stickerMessage = stickerContent.stickerMessage;
-  stickerMessage.isAnimated = true;
+  stickerMessage.isAnimated = animado;
   stickerMessage.width = 512;
   stickerMessage.height = 512;
   stickerMessage.premium = 0;
@@ -515,7 +519,7 @@ async function enviarFigurinhaComSom(sock, jid, webpBuf, audioBuf, msg, bio) {
   const conteudo = { audioStickerMessage: { message: { stickerMessage } } };
   const gerada = generateWAMessageFromContent(jid, conteudo, { userJid, quoted: msg });
   await sock.relayMessage(jid, gerada.message, { messageId: gerada.key.id });
-  console.log('🔊 $s_audio: sound sticker enviada (url/directPath/mediaKey/hashes/fileLength conferidos nas duas mídias)');
+  console.log('🔊 $figaudio: sound sticker enviada (url/directPath/mediaKey/hashes/fileLength conferidos nas duas mídias)');
   return gerada;
 }
 

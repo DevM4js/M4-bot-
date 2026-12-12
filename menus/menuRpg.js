@@ -30,8 +30,11 @@ ${p}treinar — treinar e ganhar XP
 ━━━━━━━━━━━━━━━
 
 🛒 *LOJA, BANCO E TRANSFERÊNCIAS*
-${p}loja — loja de itens
+${p}loja — armas, armaduras, acessórios e poções
 ${p}comprar <item> — comprar item
+${p}equipar <item> — equipar arma/armadura/acessório
+${p}usar <item> — usar poção/elixir (efeito na luta)
+${p}inventario — seus itens equipados
 ${p}vender <item> — vender item
 ${p}depositar — guardar no banco
 ${p}sacar — tirar do banco
@@ -51,7 +54,10 @@ ${p}emprego — escolher emprego
 🗺️ *AVENTURA*
 ${p}explorar — explorar o mundo
 ${p}masmorra — entrar na masmorra
-${p}boss — lutar com o chefe
+${p}boss — lutar com chefão (moedas+XP)
+${p}boss lista — ver os chefões
+${p}curar — curar seu HP
+${p}statusrpg — dano, defesa e HP
 ${p}bau — abrir baú
 ${p}tesouro — caça ao tesouro
 ${p}missoes — missões diárias
@@ -147,5 +153,5 @@ ${p}exercito — seu exército
 ${p}dragao — seu dragão
 ${p}montaria — sua montaria
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

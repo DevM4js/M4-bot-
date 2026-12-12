@@ -309,6 +309,32 @@ async function start(){
     if(ehGrupo && !ehDono){
       try{ if(require('./utils/bloqueio').bloqueado(jid)) return; }catch(e){}
     }
+    // AFK funcional: se quem mandou estava ausente, o AFK sai
+    // sozinho e o bot avisa que voltou (o proprio $afk/$ausente
+    // nao conta como volta; eco do bot, reentrega, evento interno
+    // e os primeiros segundos tambem nao — travas no utils/afk,
+    // era isso que mandava "BEM VINDO DE VOLTA" 1s depois do
+    // $afk). Se a mensagem marca alguem ausente no grupo, mostra
+    // o painel de usuario ausente com o tempo (anti-spam de 60s
+    // por pessoa/grupo dentro do utils/afk).
+    if(!msg.key.fromMe || ehDono){
+      try{
+        const afkUtil=require('./utils/afk');
+        const ehCmdAfk=ehComando && (nomeCmd==='afk' || nomeCmd==='ausente');
+        if(!ehCmdAfk){
+          const voltou=afkUtil.registrarVolta(msg,sock,{sentIds:selfSentIds});
+          if(voltou){
+            const idVolta=require('./utils/identidade').idDoRemetente(msg,sock)||voltou.jid;
+            await sock.sendMessage(jid,{text:afkUtil.painelVoltou(voltou,idVolta),mentions:[idVolta]},{quoted:msg});
+          }
+        }
+        if(ehGrupo && !ehCmdAfk){
+          for(const aviso of afkUtil.avisosDeMencao(msg,sock,jid)){
+            await sock.sendMessage(jid,{text:aviso.texto,mentions:aviso.mentions},{quoted:msg});
+          }
+        }
+      }catch(e){ console.log('Erro AFK:',e.message); }
+    }
     // Aluguel: grupo sem aluguel ativo nao executa comando; responde
     // o aviso curto uma vez por comando. Excecoes: dono e $aluguel.
     // PV nao tem aluguel. Moderacao acima continua valendo.

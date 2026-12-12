@@ -14,6 +14,14 @@ ${p}aluguel — ver aluguel
 
 ━━━━━━━━━━━━━━━
 
+⚡ *NÍVEL E DINHEIRO*
+${p}addnivel @pessoa <qtd> — dar nível
+${p}tirarnivel @pessoa <qtd> — tirar nível
+${p}adddinheiro @pessoa <valor> — dar moedas (sem limite)
+${p}tirardinheiro @pessoa <valor> — tirar moedas
+
+━━━━━━━━━━━━━━━
+
 💎 *VIP*
 ${p}vipbot @pessoa — VIP em todos os grupos
 ${p}tirarvipbot @pessoa — tirar VIP geral
@@ -39,6 +47,7 @@ ${p}antilink — anti-link do grupo
 🤖 *CONFIGURAÇÃO DO BOT*
 ${p}adddono <numero> — adicionar dono
 ${p}setprefixo <novo> — mudar prefixo
+${p}mudarnome <nome> — mudar nome do bot
 ${p}setprefixomsg <mensagem> — editar msg
 ${p}personalidade — jeito do bot falar
 ${p}ftmenu — foto do menu principal
@@ -47,5 +56,5 @@ ${p}gerarlid — gerar ID único
 ${p}apis — testar as APIs
 ${p}mudarapi — trocar URL de API
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

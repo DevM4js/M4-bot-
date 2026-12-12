@@ -7,7 +7,7 @@
 require('dotenv').config();
 const fs = require('fs');
 let saved = {};
-try { saved = JSON.parse(fs.readFileSync('./database/config.json','utf-8')); } catch(e) {}
+try { saved = JSON.parse(fs.readFileSync(require('path').join(__dirname,'database','config.json'),'utf-8')); } catch(e) {}
 // Numero do dono: aceita curto (so DDD+numero, completa o 55).
 // Placeholder tipo 55xxxxxxxxxxx ou numero curto demais = nao configurado.
 function limparNumero(bruto) {
@@ -19,7 +19,9 @@ function limparNumero(bruto) {
   return '';
 }
 module.exports = {
-  botName: process.env.BOT_NAME || 'M4 BOT',
+  // Nome salvo pelo $mudarnome (database/config.json) manda: e o nome
+  // que esta no perfil do WhatsApp e nos menus. Sem ele, vale o .env.
+  botName: saved.botName || process.env.BOT_NAME || 'M4 BOT',
   author: process.env.BOT_AUTHOR || 'Vinícius',
   nickname: process.env.BOT_NICKNAME || 'M4',
   watermark: '© M4 BOT',

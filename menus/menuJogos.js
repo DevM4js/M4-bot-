@@ -168,5 +168,5 @@ ${p}superpoder — seu superpoder
 ${p}vilao — nome de vilão
 ${p}quizpersonalidade — quiz personalidade
 
-╰━━━『 ☠️ M4 BOT • Vinícius (M4) 』━━━╯`; }
+╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};
