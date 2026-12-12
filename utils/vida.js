@@ -159,32 +159,87 @@ function agradecimentoMusica(){
     'Espero que anime seu dia! 🎵',
   ]);
 }
-// Comando que nao existe: avisa com vida e sugere os parecidos
-// (com porcentagem de semelhanca, calculada em utils/sugestao.js).
-function desconhecido(nome,prefixo,sugestoes){
+// Comando que nao existe: painel caprichado no estilo visual do
+// bot (caixa com o nome atual, divisoria, emojis e negrito),
+// mantendo o comando digitado, as sugestoes com a porcentagem de
+// chance e a dica do menu. O tom acompanha a personalidade ativa
+// e o prefixo dinamico vale na sugestao e na dica.
+function textoSeguro(valor,limite){
+  let texto=String(valor||'').replace(/[*_~`]/g,'').trim();
+  if(texto.length>(limite||40)) texto=texto.slice(0,limite||40)+'…';
+  return texto;
+}
+function porcentagemBonita(valor){
+  const n=Math.max(0,Math.min(100,Number(valor)||0));
+  return n.toFixed(2).replace('.',',')+'%';
+}
+function desconhecido(nome,prefixo,sugestoes,nomeBot){
   const modo=modoAtual();
-  let abertura;
+  const bot=textoSeguro(nomeBot||'M4 BOT',30)||'M4 BOT';
+  const digitado=`${prefixo}${textoSeguro(nome,40)}`;
+  let abertura, semParecido, dicaMenu;
   if(modo==='feliz'){
     abertura=sorteia([
-      `Haha, esse comando eu não conheço não 😄 ${prefixo}${nome}?`,
-      `Opa, ${prefixo}${nome} não existe por aqui 🙈✨`,
+      `Haha, esse comando eu não conheço não 😄 *${digitado}*?`,
+      `Opa! *${digitado}* não existe por aqui 🙈✨`,
+      `Ih, procurei *${digitado}* e não achei 😅✨`,
     ]);
+    semParecido='🔎 *Não achei nenhum comando parecido...*\nMas calma, tem muita coisa legal esperando por você! 😄';
+    dicaMenu=`Digita *${prefixo}menu* pra ver todos os comandos e escolher um bem legal! 🎉`;
   }else if(modo==='ignorante'){
     abertura=sorteia([
-      `${prefixo}${nome}? Não conheço. Escreve direito.`,
-      `Esse comando não existe. Tá, e daí?`,
+      `*${digitado}*? Não conheço. Escreve direito.`,
+      `Esse comando não existe: *${digitado}*. Tá, e daí?`,
+      `*${digitado}* não tá na minha lista. Confere aí.`,
     ]);
+    semParecido='🔎 *Não achei nenhum parecido.*\nInventar comando não faz ele existir.';
+    dicaMenu=`Digita *${prefixo}menu* e procura direito dessa vez.`;
   }else{
     abertura=sorteia([
-      `Não conheço o comando ${prefixo}${nome} 😅`,
-      `Hmm, ${prefixo}${nome} não existe por aqui 🤔`,
-      `Esse eu não conheço: ${prefixo}${nome} 🙈`,
+      `Não conheço o comando *${digitado}* 😅`,
+      `Hmm, *${digitado}* não existe por aqui 🤔`,
+      `Esse eu não conheço: *${digitado}* 🙈`,
     ]);
+    semParecido='🔎 *Não achei nenhum comando parecido...*\nConfere se digitou certinho, vai que escapou uma letra 😉';
+    dicaMenu=`Digita *${prefixo}menu* pra ver todos os comandos.`;
   }
-  if(sugestoes&&sugestoes.length){
-    const linhas=sugestoes.map(s=>`• ${prefixo}${s.nome} — ${s.porcentagem}% parecido`);
-    return `${abertura}\n${SEP}\nVocê quis dizer:\n${linhas.join('\n')}`;
+
+  const partes=[
+    `╭━━━『 ☠️ ${bot} ☠️ 』━━━╮`,
+    '',
+    '❓ *COMANDO NÃO ENCONTRADO*',
+    abertura,
+    '',
+    SEP,
+    '',
+  ];
+
+  const boas=(Array.isArray(sugestoes)?sugestoes:[])
+    .filter(s=>s&&s.nome)
+    .slice(0,3);
+  if(boas.length){
+    const medalhas=['🥇','🥈','🥉'];
+    partes.push('💡 *VOCÊ QUIS DIZER?*','');
+    boas.forEach((s,i)=>{
+      partes.push(
+        `${medalhas[i]} *${prefixo}${textoSeguro(s.nome,40)}*`,
+        `> 🎯 Chance de ser esse: *${porcentagemBonita(s.porcentagem)}*`,
+      );
+      if(i<boas.length-1) partes.push('');
+    });
+  }else{
+    partes.push(semParecido);
   }
-  return `${abertura}\n${SEP}\nDigita ${prefixo}menu pra ver todos os comandos.`;
+
+  partes.push(
+    '',
+    SEP,
+    '',
+    '📋 *QUER VER TODOS?*',
+    `> ${dicaMenu}`,
+    '',
+    `╰━━━『 ☠️ ${bot} • Vinícius (M4) 』━━━╯`,
+  );
+  return partes.join('\n');
 }
 module.exports={sorteia,erro,espera,sucesso,esperaFigurinha,esperaMusica,agradecimentoMusica,desconhecido,SEP,separador,modoAtual};

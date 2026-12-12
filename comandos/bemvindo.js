@@ -19,7 +19,8 @@ module.exports={name:'bemvindo',aliases:['welcome'],description:'Boas-vindas com
     if(url.startsWith('http')){ cfg.bemvindo.foto=url; wb.set(jid,cfg); await responder(sock,jid,msg,'✅ Foto do bemvindo salva!'); return; }
     await responder(sock,jid,msg,'Marque uma foto, GIF ou vídeo curto: responda a mídia com $ftbv (ou $bemvindo foto), ou mande a mídia com a legenda $ftbv. Tambem vale link: $bemvindo foto https://link.jpg'); return; }
   if(sub==='semfoto'){ wb.removerMidia(jid,'bemvindo'); await responder(sock,jid,msg,'✅ Foto do bem-vindo removida, agora so texto.'); return; }
-  if(sub==='ver'){ await responder(sock,jid,msg,`👋 Bem-vindo: ${cfg.bemvindo.on?'ligado ✅':'desligado ❌'}\nTexto: ${cfg.bemvindo.text}\nFoto: ${cfg.bemvindo.foto||'nenhuma'}`); return; }
+  if(sub==='fotopessoa'){ const v=(args[1]||'').toLowerCase(); if(v!=='on'&&v!=='off'){ await responder(sock,jid,msg,'Use: $bemvindo fotopessoa on (foto de quem entrar) ou off (mídia do $ftbv/$ftback)'); return; } cfg.bemvindo.fotoPessoa=v==='on'; wb.set(jid,cfg); await responder(sock,jid,msg,`✅ Foto da pessoa no bemvindo: ${v==='on'?'ligada 📸':'desligada (usa a mídia marcada)'}`); return; }
+  if(sub==='ver'){ await responder(sock,jid,msg,`👋 Bem-vindo: ${cfg.bemvindo.on?'ligado ✅':'desligado ❌'}\nTexto: ${cfg.bemvindo.text}\nFoto: ${cfg.bemvindo.fotoPessoa===false?(cfg.bemvindo.foto||'nenhuma'):'foto de perfil da pessoa 📸'}`); return; }
   if(sub==='teste'){ await wb.enviar(sock,jid,'bemvindo', sender, 'este grupo'); return; }
   await responder(sock,jid,msg,`👋 *Bem-vindo (so ADM)*\n\n$bemvindo on / off\n$bemvindo texto Bem-vindo, {nome} ao {grupo}!\n$ftbv — foto/GIF do bem-vindo (marque a mídia)\n$bemvindo semfoto\n$bemvindo ver\n$bemvindo teste`);
  } };

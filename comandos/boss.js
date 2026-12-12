@@ -1,12 +1,13 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 // Chefões do RPG: batalha por turnos com a arma/armadura equipadas
-// e o nível da pessoa. Vencer paga moedas + XP (RPG e patente);
+// e o nível RPG. Vencer paga moedas + XP RPG (a patente do
+// $nivel é outro nível, só por mensagens — não sobem juntos);
 // perder desmaia e perde um pouco das moedas. Cooldown de 10 min.
 const { responder } = require('../utils/header');
 const vida=require('../utils/vida');
 const r=require('../utils/rpg');
-const nv=require('../utils/nivel');
+const missoes=require('../utils/missoes');
 module.exports={name:'boss',aliases:['chefe','chefao','chefões'],description:'Lutar com um chefão e ganhar moedas + XP',
  async run(sock,msg,args){
   const {id,u}=r.resolverConta(msg,sock);
@@ -14,8 +15,7 @@ module.exports={name:'boss',aliases:['chefe','chefao','chefões'],description:'L
   // $boss lista = mostra os chefões; $boss <numero> escolhe um
   const arg=(args[0]||'').toLowerCase();
   if(arg==='lista'||arg==='listar'){
-    const linhas=r.BOSSES.map((b,i)=>`${i+1}. ${b.emoji} *${b.nome}* — nível ${b.nivelMin}+\n    ❤️ ${b.hp} HP • ⚔️ dano ${b.dano} • 💰 ${b.recompensa[0]}-${b.recompensa[1]} moedas • ✨ ${b.xp} XP`).join('\n');
-    await responder(sock,msg.key.remoteJid,msg,`👹 *CHEFÕES DO M4 BOT*\nSeu nível RPG: ${u.level}\n\n${linhas}\n\nLutar: $boss (o mais forte do seu nível) ou $boss <número>`);
+    await responder(sock,msg.key.remoteJid,msg,require('./bossrpg').texto(u.level));
     return;
   }
   let boss=null;
@@ -24,7 +24,7 @@ module.exports={name:'boss',aliases:['chefe','chefao','chefões'],description:'L
   if(u.level<boss.nivelMin){ await responder(sock,msg.key.remoteJid,msg,`🔒 ${boss.emoji} *${boss.nome}* pede nível RPG ${boss.nivelMin} e você tá no ${u.level}.\nTreina com $treinar e luta com chefão do seu tamanho no $boss!`); return; }
   const agora=Date.now();
   const falta=r.BOSS_COOLDOWN_MS-(agora-(u.ultimoBoss||0));
-  if(falta>0){ await responder(sock,msg.key.remoteJid,msg,`👹 Os chefões ainda tão se recuperando da última luta!\nVolta em ${Math.ceil(falta/60000)} min. Enquanto isso: $trabalhar, $loja, $curar.`); return; }
+  if(falta>0){ await responder(sock,msg.key.remoteJid,msg,`⏳ Aguarde ${missoes.tempoRestante(falta)} para lutar com chefão novamente\n👹 Os chefões ainda tão se recuperando! Enquanto isso: $trabalhar, $minerar, $curar.`); return; }
   const max=r.vidaMax(u);
   if(u.vida<Math.ceil(max*0.2)){ await responder(sock,msg.key.remoteJid,msg,`❤️ Seu HP tá muito baixo pra lutar: ${u.vida}/${max}.\nUsa $curar primeiro, guerreiro!`); return; }
 
@@ -65,32 +65,37 @@ module.exports={name:'boss',aliases:['chefe','chefao','chefões'],description:'L
     let ganho=boss.recompensa[0]+Math.floor(Math.random()*(boss.recompensa[1]-boss.recompensa[0]+1));
     if(bonusMoedasPct) ganho=Math.round(ganho*(1+bonusMoedasPct/100));
     const xpGanho=boss.xp*(xpDobrado?2:1);
-    u.moedas+=ganho; u.vida=Math.max(1,hpJogador); u.vitorias++;
+    const quebrados=r.gastarDurabilidade(u,['arma'],Math.max(1,Math.ceil(turnos/5)))
+      .concat(r.gastarDurabilidade(u,['armadura','escudo'],Math.max(1,Math.ceil(turnos/8))));
+    const resGanho=r.creditar(u,ganho); ganho=resGanho.creditado;
+    u.vida=Math.max(1,hpJogador); u.vitorias++; missoes.registrar(u,'boss',1);
     r.save(id,u);
     const rpgNovo=r.addXP(id,xpGanho);
-    const chatNovo=nv.addXP(id,xpGanho,msg.pushName);
-    r.marcarMissao(id,'lutar');
     await responder(sock,msg.key.remoteJid,msg,
 `${cabecalho}
 🏆 *VITÓRIA!* Você derrotou o ${boss.nome}!
 💰 +${ganho} moedas (saldo: ${rpgNovo.moedas})
-✨ +${xpGanho} XP${xpDobrado?' (dobrado pelo Elixir de XP ✨)':''}${bonusMoedasPct?' 🍀 (moedas com bônus da sorte)':''}${rpgNovo.subiu?`\n🎉 SUBIU PRO NÍVEL RPG ${rpgNovo.level}!`:''}${chatNovo&&chatNovo.subiu?`\n${chatNovo.rank.emoji} Patente nova: ${chatNovo.rank.nome} Lv.${chatNovo.level}!`:''}
-❤️ Seu HP: ${u.vida}/${max} — cura com $curar
+✨ +${xpGanho} XP${xpDobrado?' (dobrado pelo Elixir de XP ✨)':''}${bonusMoedasPct?' 🍀 (moedas com bônus da sorte)':''}${rpgNovo.subiu?`\n🎉 SUBIU PRO NÍVEL RPG ${rpgNovo.level}!`:''}
+❤️ Seu HP: ${u.vida}/${max} — cura com $curar${r.avisoTeto(resGanho)}${r.avisoQuebrados(quebrados)}
 Próxima luta em 10 min 👹`);
   } else {
     let perda=Math.min(u.moedas, Math.floor(u.moedas*0.05)+10);
     const iFuga=u.inventario.indexOf('pergaminhofuga');
     let fugiu=false;
     if(iFuga>=0 && perda>0){ u.inventario.splice(iFuga,1); perda=0; fugiu=true; }
+    const iFenix=u.inventario.indexOf('penafenix');
+    let reviveu=false;
+    if(iFenix>=0){ u.inventario.splice(iFenix,1); perda=0; reviveu=true; }
+    const quebrados=r.gastarDurabilidade(u,['arma'],Math.max(1,Math.ceil(turnos/5)))
+      .concat(r.gastarDurabilidade(u,['armadura','escudo'],Math.max(1,Math.ceil(turnos/8))));
     u.moedas-=perda; u.derrotas++;
-    u.vida=Math.max(1,Math.floor(max*0.3));
+    u.vida=reviveu?max:Math.max(1,Math.floor(max*0.3));
     r.save(id,u);
-    r.marcarMissao(id,'lutar');
     await responder(sock,msg.key.remoteJid,msg,
 `${cabecalho}
 💔 *DERROTA...* O ${boss.nome} te derrubou!
-Você acordou na vila com ❤️ ${u.vida}/${max} HP${fugiu?' e o 📜 Pergaminho de Fuga te salvou: nenhuma moeda perdida!':perda?` e perdeu ${perda} moedas na fuga`:''}.
+Você acordou na vila com ❤️ ${u.vida}/${max} HP${reviveu?' — a 🪶 Pena de Fênix te reviveu com HP cheio, sem perder moedas!':fugiu?' e o 📜 Pergaminho de Fuga te salvou: nenhuma moeda perdida!':perda?` e perdeu ${perda} moedas na fuga`:''}.
 💰 Saldo: ${u.moedas} moedas
-Fica mais forte: compra arma/armadura na $loja, cura com $curar e volta em 10 min! 💪`);
+Fica mais forte: compra arma/armadura na $loja, cura com $curar e volta em 10 min! 💪${r.avisoQuebrados(quebrados)}`);
   }
  } };

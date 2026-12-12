@@ -46,16 +46,30 @@ async function gifParaMp4(gifBuf){
     try{ fs.unlinkSync(out); }catch(e){}
   }
 }
-async function enviarGifSfw(sock,msg,categoria,caption){
-  // Rede movel e lenta e instavel: timeout folgado e 1 retry tanto na
-  // API quanto no download do GIF, antes de desistir pra imagem/texto.
-  let url=null;
-  for(let tentativa=1; tentativa<=2 && !url; tentativa++){
+// Reserva nekos.life pras categorias que ela tem (se a waifu.pics
+// cair, a brincadeira continua com GIF em vez de so texto).
+const RESERVA_NEKOS={hug:'hug',kiss:'kiss',pat:'pat',slap:'slap',poke:'poke',cuddle:'cuddle',tickle:'tickle',feed:'feed',nom:'feed',bite:'pat',bonk:'slap',kick:'slap',bully:'slap',wave:'pat',smile:'pat',happy:'pat',wink:'pat',dance:'pat',cry:'pat',blush:'pat',smug:'pat',kill:'slap',glomp:'hug',handhold:'cuddle',highfive:'pat',yeet:'slap',cringe:'pat',awoo:'pat'};
+async function buscarUrlGif(categoria){
+  // Rede movel e lenta e instavel: timeout folgado e 1 retry na
+  // waifu.pics; depois a reserva nekos.life. (Na VM a waifu.pics
+  // pode nao responder por proxy, mas no celular funciona.)
+  for(let tentativa=1; tentativa<=2; tentativa++){
     try{
       const r=await axios.get(apis.get('waifu')+'/sfw/'+categoria,{timeout:15000});
-      url=r.data&&r.data.url;
-    }catch(e){ if(tentativa===2) return false; }
+      if(r.data&&r.data.url) return r.data.url;
+    }catch(e){ /* tenta de novo, depois reserva */ }
   }
+  const catReserva=RESERVA_NEKOS[categoria];
+  if(catReserva){
+    try{
+      const r=await axios.get('https://nekos.life/api/v2/img/'+catReserva,{timeout:12000});
+      if(r.data&&r.data.url) return r.data.url;
+    }catch(e){ /* sem reserva: quem chamou manda o texto */ }
+  }
+  return null;
+}
+async function enviarGifSfw(sock,msg,categoria,caption){
+  const url=await buscarUrlGif(categoria);
   if(!url) return false;
   try{
     if(/\.gif(\?|$)/i.test(url)){
@@ -75,4 +89,4 @@ async function enviarGifSfw(sock,msg,categoria,caption){
     return true;
   }catch(e){ return false; }
 }
-module.exports={enviarGifSfw,gifParaMp4};
+module.exports={enviarGifSfw,gifParaMp4,buscarUrlGif};

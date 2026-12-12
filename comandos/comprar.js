@@ -9,9 +9,9 @@ module.exports={name:'comprar',aliases:[],description:'Comprar arma/armadura da 
   if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
   const item=r.acharItem(args);
   if(!item){ await responder(sock,msg.key.remoteJid,msg,'🛒 Use: $comprar <item>\nEx: $comprar katana, $comprar armadura de placas ou $comprar 5\nVeja tudo com $loja'); return; }
+  if(u.moedas<item.preco){ await responder(sock,msg.key.remoteJid,msg,`💸 Você não tem dinheiro suficiente!\n${item.emoji} *${item.nome}* custa ${item.preco.toLocaleString('pt-BR')} moedas e você tem ${u.moedas.toLocaleString('pt-BR')}.\nGanha mais com $trabalhar, $minerar (e vende no $mercador) ou derrotando chefões no $boss 👹${(u.banco||0)+u.moedas>=item.preco?`\n🏦 Você tem ${u.banco.toLocaleString('pt-BR')} na conta: saca com $sacar ${item.preco-u.moedas} e compra!`:''}`); return; }
+  if(item.tipo!=='consumivel' && u.inventario.includes(item.id)){ await responder(sock,msg.key.remoteJid,msg,`✅ Você já tem esse item: ${item.emoji} *${item.nome}*\nNão debitei nada. Equipa com $equipar ${item.nome.toLowerCase()}`); return; }
   if(u.level<item.nivelMin){ await responder(sock,msg.key.remoteJid,msg,`🔒 *${item.nome}* pede nível RPG ${item.nivelMin} e você tá no ${u.level}.\nSobe de nível lutando com $boss e $treinar!`); return; }
-  if(item.tipo!=='consumivel' && u.inventario.includes(item.id)){ await responder(sock,msg.key.remoteJid,msg,`Você já tem ${item.emoji} *${item.nome}* no inventário!\nEquipa com $equipar ${item.id}`); return; }
-  if(u.moedas<item.preco){ await responder(sock,msg.key.remoteJid,msg,`💸 Moedas insuficientes!\n${item.emoji} *${item.nome}* custa ${item.preco} e você tem ${u.moedas}.\nGanha mais com $trabalhar, $minerar ou derrotando chefões no $boss 👹`); return; }
   u.moedas-=item.preco;
   u.inventario.push(item.id);
   // Equipa sozinho se o slot estiver vazio (ou for melhor que o atual)

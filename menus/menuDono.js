@@ -15,9 +15,10 @@ ${p}aluguel — ver aluguel
 ━━━━━━━━━━━━━━━
 
 ⚡ *NÍVEL E DINHEIRO*
-${p}addnivel @pessoa <qtd> — dar nível
+${p}darnivel @pessoa <qtd> — dar patente (nível do bot)
+${p}darnivelrpg @pessoa <qtd> — dar nível RPG
 ${p}tirarnivel @pessoa <qtd> — tirar nível
-${p}adddinheiro @pessoa <valor> — dar moedas (sem limite)
+${p}dar @pessoa <valor> — dar moedas (sem limite, aceita 1kk)
 ${p}tirardinheiro @pessoa <valor> — tirar moedas
 
 ━━━━━━━━━━━━━━━

@@ -13,6 +13,8 @@ module.exports={name:'tirardinheiro',aliases:['tirarmoedas','removerdinheiro'],d
   const {id,u}=rpg.contaDaPessoa(r.ids);
   const tirado=Math.min(valor,u.moedas);
   u.moedas-=tirado;
+  if(rpg.saldoTotal(u)<=rpg.SALDO_MAX) delete u.tetoAutorizado;
+  else u.tetoAutorizado=rpg.saldoTotal(u);
   rpg.save(id,u);
   await responder(sock,msg.key.remoteJid,msg,`👑 *DINHEIRO REMOVIDO!*\n💸 -${fmt(tirado)} moedas da pessoa marcada\n💵 Saldo dela agora: *${fmt(u.moedas)} moedas*`);
  } };

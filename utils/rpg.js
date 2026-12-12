@@ -50,6 +50,8 @@ const ITENS = [
   { id:'amuletoinfinito',nome:'Amuleto do Infinito',emoji:'🌌',tipo:'acessorio', slot:'amuleto', preco:20000, dano:25, defesa:25, hp:100, nivelMin:26, raro:true },
   { id:'capasombria',  nome:'Capa Sombria',       emoji:'🦇', tipo:'acessorio', slot:'capa',    preco:550,   defesa:6, esquiva:5, nivelMin:6 },
   { id:'capacelestial',nome:'Capa Celestial',     emoji:'🪽', tipo:'acessorio', slot:'capa',    preco:6000,  defesa:20, esquiva:10, nivelMin:20 },
+  { id:'botasferro',  nome:'Botas de Ferro',     emoji:'👢', tipo:'acessorio', slot:'botas',   preco:700,   defesa:6, esquiva:4, nivelMin:5, material:'ferro' },
+  { id:'botasouro',   nome:'Botas de Ouro',      emoji:'🥾', tipo:'acessorio', slot:'botas',   preco:1800,  defesa:10, esquiva:9, nivelMin:10, material:'ouro' },
   { id:'botasvento',   nome:'Botas do Vento',     emoji:'👢', tipo:'acessorio', slot:'botas',   preco:450,   esquiva:10, nivelMin:5 },
   { id:'botasrelampago',nome:'Botas Relâmpago',   emoji:'⚡', tipo:'acessorio', slot:'botas',   preco:2600,  esquiva:18, defesa:4, nivelMin:14 },
   { id:'elmoferro',    nome:'Elmo de Ferro',      emoji:'⛑️', tipo:'acessorio', slot:'elmo',    preco:400,   defesa:7, nivelMin:4 },
@@ -67,8 +69,78 @@ const ITENS = [
   { id:'elixirxp',     nome:'Elixir de XP',       emoji:'✨', tipo:'consumivel', preco:200, efeito:'xp', valor:2, nivelMin:5 },
   { id:'pergaminhofuga',nome:'Pergaminho de Fuga',emoji:'📜', tipo:'consumivel', preco:180, efeito:'fuga', nivelMin:3 },
   { id:'elixirinfinito',nome:'Elixir do Infinito',emoji:'🌌', tipo:'consumivel', preco:3000, efeito:'infinito', valor:40, nivelMin:20, raro:true },
+  // Picaretas (slot proprio; poder = chance/qualidade na mineracao)
+  { id:'picaretamadeira',nome:'Picareta de Madeira',emoji:'⛏️', tipo:'picareta', preco:50,   poder:1, durabilidade:40,  material:'madeira', nivelMin:1 },
+  { id:'picaretapedra',  nome:'Picareta de Pedra',  emoji:'⛏️', tipo:'picareta', preco:180,  poder:2, durabilidade:70,  material:'pedra', nivelMin:2 },
+  { id:'picaretaferro',  nome:'Picareta de Ferro',  emoji:'⛏️', tipo:'picareta', preco:500,  poder:3, durabilidade:120, material:'ferro', nivelMin:4 },
+  { id:'picaretaouro',   nome:'Picareta de Ouro',   emoji:'⛏️', tipo:'picareta', preco:1400, poder:4, durabilidade:170, material:'ouro', nivelMin:8 },
+  { id:'picaretadiamante',nome:'Picareta de Diamante',emoji:'💎',tipo:'picareta', preco:3500, poder:5, durabilidade:260, material:'diamante', nivelMin:13 },
+  { id:'picaretalendaria',nome:'Picareta Lendária', emoji:'🌌', tipo:'picareta', preco:12000,poder:7, durabilidade:500, material:'cristalinfinito', nivelMin:22, raro:true },
+  // Forjados ($forjar com materiais minerados): melhores que os da
+  // loja no mesmo nivel, pra valer a pena minerar.
+  { id:'espadaforjada', nome:'Espada Forjada',     emoji:'⚒️', tipo:'arma',     preco:900,   dano:34, critico:5, durabilidade:180, material:'ferro', nivelMin:6, forjado:true },
+  { id:'espadaouroforjada',nome:'Espada de Ouro Forjada',emoji:'🥇',tipo:'arma',preco:2600,  dano:55, critico:8, durabilidade:220, material:'ouro', nivelMin:11, forjado:true },
+  { id:'espadadiamante', nome:'Espada de Diamante', emoji:'💎', tipo:'arma',     preco:7000,  dano:85, critico:12, durabilidade:320, material:'diamante', nivelMin:16, forjado:true },
+  { id:'armaduraforjada',nome:'Armadura Forjada',   emoji:'⚒️', tipo:'armadura', preco:1100,  defesa:28, durabilidade:220, material:'ferro', nivelMin:7, forjado:true },
+  { id:'armaduradiamante',nome:'Armadura de Diamante',emoji:'💎',tipo:'armadura', preco:8000,  defesa:62, hp:40, durabilidade:360, material:'diamante', nivelMin:17, forjado:true },
+  { id:'escudoforjado',  nome:'Escudo Forjado',     emoji:'⚒️', tipo:'escudo',   preco:800,   defesa:20, durabilidade:200, material:'ferro', nivelMin:7, forjado:true },
+  { id:'elmoforjado',    nome:'Capacete Forjado',   emoji:'⛑️', tipo:'acessorio', slot:'elmo', preco:700, defesa:16, hp:20, durabilidade:180, material:'ferro', nivelMin:6, forjado:true },
+  { id:'botasforjadas',  nome:'Botas Forjadas',     emoji:'👢', tipo:'acessorio', slot:'botas', preco:900, defesa:8, esquiva:14, durabilidade:180, material:'ouro', nivelMin:8, forjado:true },
+  { id:'anelforjado',    nome:'Anel Forjado',       emoji:'💍', tipo:'acessorio', slot:'anel', preco:1600, dano:14, critico:10, durabilidade:200, material:'ouro', nivelMin:10, forjado:true },
+  { id:'picaretaforjada',nome:'Picareta Forjada',   emoji:'⚒️', tipo:'picareta', preco:2200,  poder:6, durabilidade:380, material:'diamante', nivelMin:14, forjado:true },
+  // Mais armas (variedade da loja M4)
+  { id:'espadacurta', nome:'Espada Curta',       emoji:'🗡️', tipo:'arma', preco:150,  dano:13, nivelMin:2 },
+  { id:'martelo',     nome:'Martelo de Batalha', emoji:'🔨', tipo:'arma', preco:480,  dano:25, nivelMin:5 },
+  { id:'besta',       nome:'Besta do Caçador',   emoji:'🏹', tipo:'arma', preco:720,  dano:31, critico:8, nivelMin:7 },
+  { id:'adagaveneno', nome:'Adaga Venenosa',     emoji:'☠️', tipo:'arma', preco:880,  dano:33, critico:12, nivelMin:8 },
+  { id:'arcolongo',   nome:'Arco Longo Élfico',  emoji:'🏹', tipo:'arma', preco:1150, dano:40, critico:10, nivelMin:9 },
+  { id:'machadoduplo',nome:'Machado Duplo',      emoji:'🪓', tipo:'arma', preco:1500, dano:46, nivelMin:10 },
+  { id:'cajadofogo',  nome:'Cajado de Fogo',     emoji:'🔥', tipo:'arma', preco:1900, dano:50, critico:8, nivelMin:11 },
+  { id:'lancagelo',   nome:'Lança de Gelo',      emoji:'🧊', tipo:'arma', preco:2400, dano:56, nivelMin:12 },
+  { id:'martelotrovao',nome:'Martelo do Trovão', emoji:'⚡', tipo:'arma', preco:4200, dano:68, critico:10, nivelMin:15 },
+  { id:'foicesombria',nome:'Foice Sombria',      emoji:'🌑', tipo:'arma', preco:6500, dano:82, critico:14, nivelMin:18 },
+  { id:'matadragoes', nome:'Espada Mata-Dragões',emoji:'🐉', tipo:'arma', preco:14000,dano:112,critico:12, nivelMin:24, raro:true },
+  { id:'luvasguerra', nome:'Luvas de Guerra',    emoji:'🧤', tipo:'acessorio', slot:'luvas', preco:650, dano:7, defesa:5, nivelMin:6 },
+  { id:'talismasorte',nome:'Talismã da Sorte',   emoji:'🧿', tipo:'acessorio', slot:'amuleto', preco:1100, critico:12, esquiva:6, nivelMin:10 },
+  { id:'talismaprotecao',nome:'Talismã da Proteção',emoji:'🧿',tipo:'acessorio', slot:'amuleto', preco:1300, defesa:16, hp:30, nivelMin:11 },
+  // Ferramentas/utilidades funcionais
+  { id:'varapesca',   nome:'Vara de Pesca Reforçada',emoji:'🎣',tipo:'ferramenta',slot:'vara',preco:600,poder:3,durabilidade:120,material:'madeira',nivelMin:3 },
+  { id:'varadourada', nome:'Vara de Pesca Dourada',emoji:'🎣',tipo:'ferramenta',slot:'vara',preco:2800,poder:6,durabilidade:220,material:'ouro',nivelMin:12 },
+  { id:'lanterna',    nome:'Lanterna do Minerador',emoji:'🔦',tipo:'ferramenta',slot:'lanterna',preco:700,poder:2,durabilidade:160,material:'ferro',nivelMin:4 },
+  { id:'cofre',       nome:'Cofre Reforçado',    emoji:'🏦', tipo:'utilidade', preco:5000, nivelMin:10 },
+  { id:'kitforja',    nome:'Kit de Forja Profissional',emoji:'🧰',tipo:'utilidade',preco:3500,nivelMin:9 },
+  { id:'kitreparos',  nome:'Kit de Reparos',     emoji:'🧰', tipo:'consumivel', preco:180, efeito:'reparo', nivelMin:1 },
+  { id:'penafenix',   nome:'Pena de Fênix',      emoji:'🪶', tipo:'consumivel', preco:900, efeito:'fenix', nivelMin:8 },
+  { id:'pedraevolucao',nome:'Pedra da Evolução', emoji:'🔷', tipo:'consumivel', preco:2500,efeito:'evolucao', nivelMin:10 },
+  { id:'racaopremium',nome:'Ração Premium de Pet',emoji:'🍖',tipo:'consumivel', preco:120, efeito:'pet', nivelMin:1 },
 ];
-const ALIASES_ITEM = { couro:'armadura', madeira:'espadamadeira', ferro:'espada', dragao:'espadadragao', lendaria:'excalibur', placas:'placa', pocao_vida:'pocao', vida:'pocao', maxima:'pocaomaxima', grande:'pocaogrande', leve:'pocaoleve', forca:'elixirforca', sorte:'pocaosorte', fuga:'pergaminhofuga', pergaminho:'pergaminhofuga', anel:'anelforca', amuleto:'amuletovida', capa:'capasombria', botas:'botasvento', elmo:'elmoferro', coroa:'coroarei', infinito:'laminainfinito' };
+// Minerios/materiais que caem na mineracao e o mercador compra.
+// Os ids antigos (ferro, erva, fruta) continuam no inventario.
+const MINERIOS = [
+  { id:'pedra', nome:'Pedra', emoji:'🪨', precoVenda:4, raridade:'comum' },
+  { id:'carvao', nome:'Carvão', emoji:'⚫', precoVenda:8, raridade:'comum' },
+  { id:'ferro', nome:'Ferro', emoji:'⛓️', precoVenda:25, raridade:'incomum' },
+  { id:'ouro', nome:'Ouro', emoji:'🥇', precoVenda:90, raridade:'raro' },
+  { id:'esmeralda', nome:'Esmeralda', emoji:'💚', precoVenda:260, raridade:'muito raro' },
+  { id:'diamante', nome:'Diamante', emoji:'💎', precoVenda:700, raridade:'lendário' },
+  { id:'cristalinfinito', nome:'Cristal do Infinito', emoji:'🌌', precoVenda:5000, raridade:'mítico' },
+  { id:'madeira', nome:'Madeira', emoji:'🪵', precoVenda:6, raridade:'comum' },
+  { id:'ervamedicinal', nome:'Erva Medicinal', emoji:'🌿', precoVenda:12, raridade:'comum', planta:true },
+  { id:'cogumelo', nome:'Cogumelo', emoji:'🍄', precoVenda:20, raridade:'incomum', planta:true },
+  { id:'flordourada', nome:'Flor Dourada', emoji:'🌼', precoVenda:180, raridade:'raro', planta:true },
+  { id:'raizlendaria', nome:'Raiz Lendária', emoji:'✨', precoVenda:1500, raridade:'lendário', planta:true },
+];
+const MATERIAIS = Object.fromEntries(MINERIOS.map(m=>[m.id,m]));
+function minerioPorId(id){ return MATERIAIS[id] || null; }
+function acharMinerio(entrada){
+  const bruto=Array.isArray(entrada)?entrada.join(' '):String(entrada||'');
+  const norm=normalizarTextoItem(bruto);
+  if(!norm) return null;
+  const apelidos={cristal:'cristalinfinito',infinito:'cristalinfinito',pedras:'pedra',diamantes:'diamante',esmeraldas:'esmeralda'};
+  if(apelidos[norm]) return minerioPorId(apelidos[norm]);
+  return MINERIOS.find(m=>m.id===norm||normalizarTextoItem(m.nome)===norm)||null;
+}
+const ALIASES_ITEM = { couro:'armadura', madeira:'espadamadeira', ferro:'espada', dragao:'espadadragao', lendaria:'excalibur', placas:'placa', pocao_vida:'pocao', vida:'pocao', maxima:'pocaomaxima', grande:'pocaogrande', leve:'pocaoleve', forca:'elixirforca', sorte:'pocaosorte', fuga:'pergaminhofuga', pergaminho:'pergaminhofuga', anel:'anelforca', amuleto:'amuletovida', capa:'capasombria', botas:'botasvento', elmo:'elmoferro', coroa:'coroarei', infinito:'laminainfinito', picareta:'picaretamadeira', bota:'botasvento', vara:'varapesca', kit:'kitreparos' };
 function normalizarTextoItem(s){
   return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 }
@@ -92,7 +164,7 @@ function slotDoItem(item){ return item ? (item.slot || item.tipo) : null; }
 function ehEquipavel(item){ return !!item && item.tipo!=='consumivel'; }
 function poderItem(item){
   if(!item) return -1;
-  return (item.dano||0)*2 + (item.defesa||0)*2 + (item.critico||0) + (item.esquiva||0) + Math.floor((item.hp||0)/5);
+  return (item.dano||0)*2 + (item.defesa||0)*2 + (item.critico||0) + (item.esquiva||0) + Math.floor((item.hp||0)/5) + (item.poder||0)*20;
 }
 function descricaoItem(item){
   if(!item) return '';
@@ -102,6 +174,11 @@ function descricaoItem(item){
   if(item.critico) p.push(`💥 crítico +${item.critico}%`);
   if(item.esquiva) p.push(`💨 esquiva +${item.esquiva}%`);
   if(item.hp) p.push(`❤️ HP máx +${item.hp}`);
+  if(item.tipo==='picareta') p.push(`⛏️ poder de mineração ${item.poder} • durabilidade ${item.durabilidade}`);
+  if(item.id==='varapesca'||item.id==='varadourada') p.push(`🎣 pescar rende mais moedas e XP • durabilidade ${item.durabilidade}`);
+  if(item.id==='lanterna') p.push(`🔦 mineração acha pedra rara mais fácil • durabilidade ${item.durabilidade}`);
+  if(item.id==='cofre') p.push('🏦 aumenta seu limite de saldo em 5 milhões');
+  if(item.id==='kitforja') p.push('🧰 forjar custa 25% menos moedas');
   if(item.tipo==='consumivel'){
     if(item.efeito==='cura') p.push(item.cura>=9999?'❤️ cura total':`❤️ cura ${item.cura} HP`);
     else if(item.efeito==='forca') p.push(`🔥 +${item.valor} dano na próxima luta`);
@@ -110,6 +187,10 @@ function descricaoItem(item){
     else if(item.efeito==='xp') p.push('✨ XP dobrado por 1 hora');
     else if(item.efeito==='fuga') p.push('📜 foge do chefão sem perder moedas');
     else if(item.efeito==='infinito') p.push(`🌌 +${item.valor} dano/defesa e crítico na próxima luta`);
+    else if(item.efeito==='reparo') p.push('🔧 repara o equipamento mais gasto, sem material');
+    else if(item.efeito==='fenix') p.push('🪶 se perder pro chefão, revive sem perder moedas');
+    else if(item.efeito==='evolucao') p.push('🔷 evolui seu pet ou encanta sua arma +1');
+    else if(item.efeito==='pet') p.push('🍖 alimenta e fortalece seu pet');
   }
   return p.join(' • ');
 }
@@ -138,11 +219,243 @@ const BOSSES = [
 ];
 const BOSS_COOLDOWN_MS = 10*60*1000; // 10 min entre lutas
 
+
+// ---- Teto de saldo (anti-glitch de dinheiro infinito) ----
+// Carteira + banco juntos nao passam do teto. O $adddinheiro do
+// dono continua sem limite de USO: quando ele entrega acima do
+// teto, o valor entregue vira o teto autorizado daquela pessoa
+// (respeita o que o dono deu), mas ganho normal acima disso nao
+// acumula mais. Saldo negativo/NaN e saneado no save.
+const SALDO_MAX = 10000000; // 10 milhoes de moedas
+function tetoSaldo(u){
+  const autorizado = Number(u && u.tetoAutorizado) || 0;
+  const bonusCofre = u && Array.isArray(u.inventario) && u.inventario.includes('cofre') ? 5000000 : 0;
+  return Math.max(SALDO_MAX + bonusCofre, autorizado);
+}
+function saldoTotal(u){ return (Number(u&&u.moedas)||0) + (Number(u&&u.banco)||0); }
+function sanearSaldo(u){
+  if(!u || typeof u!=='object') return u;
+  u.moedas = Math.max(0, Math.floor(Number(u.moedas)||0));
+  u.banco = Math.max(0, Math.floor(Number(u.banco)||0));
+  const teto = tetoSaldo(u);
+  let excesso = saldoTotal(u) - teto;
+  if(excesso > 0){
+    const tiraCarteira = Math.min(u.moedas, excesso);
+    u.moedas -= tiraCarteira; excesso -= tiraCarteira;
+    if(excesso > 0) u.banco = Math.max(0, u.banco - excesso);
+  }
+  return u;
+}
+// Credita respeitando o teto e devolve quanto entrou de verdade
+// (pra avisar a pessoa quando bate no limite).
+function creditar(u, valor){
+  const v = Math.max(0, Math.floor(Number(valor)||0));
+  const antes = saldoTotal(u);
+  u.moedas = (Number(u.moedas)||0) + v;
+  sanearSaldo(u);
+  if(!u.habilidades || typeof u.habilidades!=='object') u.habilidades={};
+  if(typeof u.karma!=='number') u.karma=0;
+  if(typeof u.prestigio!=='number') u.prestigio=0;
+  if(!u.encantamentos || typeof u.encantamentos!=='object') u.encantamentos={};
+  registrarStreak(u);
+  const creditado = Math.max(0, saldoTotal(u) - antes);
+  return { creditado, perdido: v - creditado, teto: tetoSaldo(u), noTeto: saldoTotal(u) >= tetoSaldo(u) };
+}
+function avisoTeto(res){
+  return res && res.perdido > 0
+    ? `\n🏦 Você bateu no limite de saldo (${res.teto.toLocaleString('pt-BR')} moedas): ${res.perdido.toLocaleString('pt-BR')} não couberam. Gasta um pouco na $loja!`
+    : '';
+}
+
+// ---- Durabilidade de arma/armadura/picareta ----
+// u.durabilidade[itemId] = pontos restantes. Item quebrado (0)
+// continua no inventario/equipado, mas NAO conta dano/defesa/HP
+// nem minera, ate reparar ($reparar) ou comprar outro.
+function durabilidadeMax(item){
+  if(!item || item.tipo==='consumivel') return 0;
+  if(item.durabilidade) return item.durabilidade;
+  const base = item.tipo==='arma' ? 90 : item.tipo==='armadura' ? 110 : item.tipo==='escudo' ? 90 : 140;
+  return base + Math.min(220, Math.floor((item.preco||0)/40)) + (item.raro ? 120 : 0);
+}
+function durabilidadeAtual(u, item){
+  if(!item) return 0;
+  const max = durabilidadeMax(item);
+  const atual = u && u.durabilidade ? u.durabilidade[item.id] : undefined;
+  return typeof atual === 'number' && Number.isFinite(atual) ? Math.max(0, Math.min(max, Math.floor(atual))) : max;
+}
+function itemQuebrado(u, item){ return !!item && durabilidadeMax(item) > 0 && durabilidadeAtual(u,item) <= 0; }
+function textoDurabilidade(u, item){
+  const max = durabilidadeMax(item);
+  if(!max) return '';
+  const atual = durabilidadeAtual(u,item);
+  return atual <= 0 ? '💥 QUEBRADO (repara com $reparar)' : `🔧 durabilidade ${atual}/${max}`;
+}
+// Material pra reparar conforme o item (espada de diamante pede
+// diamante, de ferro pede ferro...). Sem material, paga moedas.
+function materialReparo(item){
+  if(!item) return 'ferro';
+  if(item.material) return item.material;
+  const id = item.id;
+  if(/diamante/.test(id)) return 'diamante';
+  if(/infinito|excalibur|celestial|divina|coroa/.test(id)) return 'cristalinfinito';
+  if(/dragao/.test(id)) return 'esmeralda';
+  if(/ouro|dourada/.test(id)) return 'ouro';
+  if(/madeira|adaga|couro|armadura$/.test(id)) return 'madeira';
+  if(/gelida|mitril|katana|foice|cajado|sombria/.test(id)) return 'esmeralda';
+  return 'ferro';
+}
+function custoReparo(u, item){
+  const max = durabilidadeMax(item);
+  const atual = durabilidadeAtual(u,item);
+  const falta = Math.max(0, max - atual);
+  const fracao = max ? falta / max : 0;
+  const material = materialReparo(item);
+  const qtdMaterial = falta <= 0 ? 0 : Math.max(1, Math.ceil(fracao * (item.raro ? 5 : 3)));
+  const moedas = falta <= 0 ? 0 : Math.max(10, Math.ceil((item.preco||100) * fracao * 0.6));
+  return { falta, max, atual, material, qtdMaterial, moedas };
+}
+// Gasta durabilidade dos itens equipados dos slots/tipos pedidos.
+// Devolve a lista de itens que quebraram agora (pra avisar).
+function gastarDurabilidade(u, slots, pontos){
+  const quebrados = [];
+  if(!u || !u.equipado || !(pontos > 0)) return quebrados;
+  if(!u.durabilidade || typeof u.durabilidade !== 'object') u.durabilidade = {};
+  for(const slot of slots){
+    const item = itemPorId(u.equipado[slot]);
+    if(!item || durabilidadeMax(item) <= 0) continue;
+    const antes = durabilidadeAtual(u,item);
+    if(antes <= 0) continue;
+    const depois = Math.max(0, antes - pontos);
+    if(depois <= 0){
+      // Quebrou = some do inventario e do equipado; pode comprar
+      // ou forjar outro normalmente depois.
+      quebrados.push(item);
+      delete u.equipado[slot];
+      u.inventario = (u.inventario||[]).filter(x=>x!==item.id);
+      delete u.durabilidade[item.id];
+      if(u.encantamentos) delete u.encantamentos[item.id];
+    } else u.durabilidade[item.id] = depois;
+  }
+  return quebrados;
+}
+function avisoQuebrados(quebrados){
+  if(!quebrados || !quebrados.length) return '';
+  return quebrados.map(i=>`\n💥 *Sua ${i.nome} quebrou e sumiu!* Compra outra na $loja ou forja com $forjar ${i.id}`).join('');
+}
+
+
+// ---- Habilidades, streak, prestigio, conquistas, poder ----
+// Habilidades sobem usando: minerar->Mining, trabalhar->Working,
+// pescar->Fishing. Nivel sai do XP acumulado (nada de numero falso).
+const HABILIDADES = {
+  mining:  { nome:'Mining',  emoji:'⛏️' },
+  working: { nome:'Working', emoji:'💼' },
+  fishing: { nome:'Fishing', emoji:'🎣' },
+};
+function nivelHabilidade(xp){ return Math.floor(Math.sqrt(Math.max(0,xp||0)/10)) + 1; }
+function ganharHabilidade(u, chave, qtd){
+  if(!u.habilidades || typeof u.habilidades!=='object') u.habilidades={};
+  const antes=nivelHabilidade(u.habilidades[chave]||0);
+  u.habilidades[chave]=(u.habilidades[chave]||0)+(qtd||10);
+  const depois=nivelHabilidade(u.habilidades[chave]);
+  return { nivel:depois, subiu:depois>antes };
+}
+function topHabilidades(u){
+  return Object.entries(HABILIDADES)
+    .map(([chave,h])=>({ chave, ...h, xp:(u.habilidades&&u.habilidades[chave])||0, nivel:nivelHabilidade((u.habilidades&&u.habilidades[chave])||0) }))
+    .sort((a,b)=>b.xp-a.xp).slice(0,3);
+}
+// Streak: dias seguidos usando o bot (fuso de Sao Paulo). Conta
+// quando a conta RPG e mexida (preencher), uma vez por dia.
+function diaSP(ts){
+  try{ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(ts)); }
+  catch(e){ return new Date(ts).toISOString().slice(0,10); }
+}
+function registrarStreak(u){
+  if(!u.streak || typeof u.streak!=='object') u.streak={dias:0,ultimoDia:''};
+  const hoje=diaSP(Date.now());
+  if(u.streak.ultimoDia===hoje) return u.streak.dias||1;
+  const ontem=diaSP(Date.now()-86400000);
+  u.streak.dias = u.streak.ultimoDia===ontem ? (u.streak.dias||0)+1 : 1;
+  u.streak.ultimoDia=hoje;
+  return u.streak.dias;
+}
+const PRESTIGIO_NIVEL_MIN=30;
+function conquistasDe(u){
+  const c=[];
+  if(u.level>=2) c.push('🏆 Nível 2 alcançado');
+  if(u.level>=5) c.push('👑 Nível 5 alcançado');
+  if(u.level>=10) c.push('💎 Nível 10 alcançado');
+  if(u.level>=20) c.push('🌌 Nível 20 alcançado');
+  if(saldoTotal(u)>=500) c.push('💰 500 moedas guardadas');
+  if(saldoTotal(u)>=10000) c.push('🤑 10 mil moedas guardadas');
+  if(saldoTotal(u)>=100000) c.push('🏦 100 mil moedas guardadas');
+  if((u.inventario||[]).length>=3) c.push('🎒 3 itens no inventário');
+  if((u.vitorias||0)>=1) c.push('👹 Primeiro chefão derrotado');
+  if((u.vitorias||0)>=10) c.push('⚔️ 10 chefões derrotados');
+  if((u.prestigio||0)>=1) c.push('⭐ Prestígio alcançado');
+  if(u.inventario && u.inventario.some(id=>{ const i=itemPorId(id); return i&&i.raro; })) c.push('🌌 Item lendário na mochila');
+  return c;
+}
+function poderTotal(u){
+  return danoTotal(u)*2 + defesaTotal(u)*2 + criticoTotal(u) + esquivaTotal(u)
+    + (u.level||1)*5 + (u.prestigio||0)*100;
+}
+const CLASSES_RPG={
+  guerreiro:{nome:'Guerreiro',emoji:'🛡️',bonus:'+defesa nas lutas e duelos'},
+  mago:{nome:'Mago',emoji:'🧙',bonus:'+XP ao treinar e lutar'},
+  arqueiro:{nome:'Arqueiro',emoji:'🏹',bonus:'+crítico e moedas ao caçar'},
+  assassino:{nome:'Assassino',emoji:'🥷',bonus:'+crítico e chance no roubo'},
+  ladino:{nome:'Ladino',emoji:'🗡️',bonus:'+chance e moedas no roubo'},
+};
+
+
+// ---- Forjar e encantar ----
+// Receitas do $forjar: materiais minerados + moedas.
+const RECEITAS_FORJA = {
+  espadaforjada:    { materiais:{ ferro:6, carvao:4 }, moedas:200 },
+  espadaouroforjada:{ materiais:{ ouro:5, ferro:4 }, moedas:600 },
+  espadadiamante:   { materiais:{ diamante:4, ouro:3 }, moedas:1500 },
+  armaduraforjada:  { materiais:{ ferro:8, carvao:4 }, moedas:300 },
+  armaduradiamante: { materiais:{ diamante:5, esmeralda:2 }, moedas:1800 },
+  escudoforjado:    { materiais:{ ferro:5, madeira:3 }, moedas:200 },
+  elmoforjado:      { materiais:{ ferro:4, carvao:2 }, moedas:150 },
+  botasforjadas:    { materiais:{ ouro:3, ferro:3 }, moedas:250 },
+  anelforjado:      { materiais:{ ouro:4, esmeralda:1 }, moedas:400 },
+  picaretaforjada:  { materiais:{ diamante:3, ferro:5 }, moedas:800 },
+};
+// Encantamento por item: u.encantamentos[itemId] = nivel (+1, +2...)
+// Cada nivel soma ~10% dos stats do item (minimo +1 no principal).
+const ENCANTAMENTO_MAX = 10;
+function nivelEncantamento(u, item){
+  if(!u || !item || !u.encantamentos) return 0;
+  return Math.max(0, Math.min(ENCANTAMENTO_MAX, Math.floor(u.encantamentos[item.id]||0)));
+}
+function bonusEncantamento(u, item){
+  const nivel = nivelEncantamento(u,item);
+  if(!nivel || !item) return { dano:0, defesa:0, critico:0, esquiva:0, hp:0 };
+  const escala = (base)=> base ? Math.max(1, Math.round(base * 0.10 * nivel)) : 0;
+  return { dano:escala(item.dano), defesa:escala(item.defesa), critico:escala(item.critico),
+           esquiva:escala(item.esquiva), hp:escala(item.hp) };
+}
+function custoEncantar(u, item){
+  const nivel = nivelEncantamento(u,item);
+  const proximo = nivel + 1;
+  const material = proximo<=3 ? 'esmeralda' : proximo<=7 ? 'diamante' : 'cristalinfinito';
+  const qtdMaterial = proximo<=3 ? 1 : proximo<=7 ? 2 : 1;
+  const moedas = 200 * proximo;
+  const chance = proximo<=3 ? 1 : Math.max(0.35, 0.95 - proximo*0.07);
+  return { nivel, proximo, material, qtdMaterial, moedas, chance };
+}
+function somaEquipados(u, campo){
+  return itensEquipados(u).reduce((t,i)=>t+(i[campo]||0)+bonusEncantamento(u,i)[campo],0);
+}
+
 function itensEquipados(u){
-  return Object.values((u&&u.equipado)||{}).map(itemPorId).filter(Boolean);
+  return Object.values((u&&u.equipado)||{}).map(itemPorId).filter(i=>i && !itemQuebrado(u,i));
 }
 function vidaMax(u){
-  const bonus=itensEquipados(u).reduce((t,i)=>t+(i.hp||0),0);
+  const bonus=somaEquipados(u,'hp');
   return 100 + Math.max(0,(u.level||1)-1)*10 + bonus;
 }
 // Preenche campos novos em contas antigas e aplica regeneracao de
@@ -158,6 +471,9 @@ function preencher(u){
   if(typeof u.vitorias!=='number') u.vitorias=0;
   if(typeof u.derrotas!=='number') u.derrotas=0;
   if(!u.buffs || typeof u.buffs!=='object') u.buffs={};
+  if(!u.durabilidade || typeof u.durabilidade!=='object') u.durabilidade={};
+  if(typeof u.banco!=='number') u.banco=0;
+  sanearSaldo(u);
   const agora=Date.now();
   if(u.ultimaRegen && u.vida<vidaMax(u)){
     const ganho=Math.floor((agora-u.ultimaRegen)/60000);
@@ -167,18 +483,18 @@ function preencher(u){
   return u;
 }
 function danoTotal(u){
-  const itens=itensEquipados(u).reduce((t,i)=>t+(i.dano||0),0);
-  return 5 + itens + (u.level||1)*2 + ((u.buffs&&u.buffs.danoExtra)||0);
+  const itens=somaEquipados(u,'dano');
+  return 5 + itens + (u.level||1)*2 + ((u.buffs&&u.buffs.danoExtra)||0) + (u.classe==='guerreiro'?5:0) + (u.prestigio||0)*10;
 }
 function defesaTotal(u){
-  const itens=itensEquipados(u).reduce((t,i)=>t+(i.defesa||0),0);
-  return itens + ((u.buffs&&u.buffs.defesaExtra)||0);
+  const itens=somaEquipados(u,'defesa');
+  return itens + ((u.buffs&&u.buffs.defesaExtra)||0) + (u.classe==='guerreiro'?8:0) + (u.prestigio||0)*5;
 }
 function criticoTotal(u){
-  return 15 + itensEquipados(u).reduce((t,i)=>t+(i.critico||0),0) + ((u.buffs&&u.buffs.critExtra)||0);
+  return 15 + somaEquipados(u,'critico') + ((u.buffs&&u.buffs.critExtra)||0) + (u.classe==='arqueiro'?10:0) + (u.classe==='assassino'?15:0);
 }
 function esquivaTotal(u){
-  return 10 + itensEquipados(u).reduce((t,i)=>t+(i.esquiva||0),0);
+  return 10 + somaEquipados(u,'esquiva');
 }
 
 function get(id) {
@@ -187,7 +503,7 @@ function get(id) {
 }
 function save(id, user) {
   const all = db.read('rpg.json', {});
-  all[id] = preencher(user); db.write('rpg.json', all);
+  all[id] = sanearSaldo(preencher(user)); db.write('rpg.json', all);
 }
 // Acha a conta de quem mandou tentando todos os formatos de ID
 // (telefone, LID, participantAlt...): a conta pode ter sido criada
@@ -217,7 +533,7 @@ function addXP(id, xp) {
   const u = get(id); if(!u) return null;
   u.xp += xp;
   let subiu=false;
-  while (u.xp >= u.level*100) { u.xp-=u.level*100; u.level++; u.moedas+=50; subiu=true; }
+  while (u.xp >= u.level*100) { u.xp-=u.level*100; u.level++; creditar(u,50); subiu=true; }
   save(id,u); u.subiu=subiu; return u;
 }
 function rank() {
@@ -239,4 +555,4 @@ module.exports = { get, save, criar, addXP, rank, rankOuro, marcarMissao,
   ITENS, BOSSES, BOSS_COOLDOWN_MS, acharItem, itemPorId,
   vidaMax, preencher, danoTotal, defesaTotal, criticoTotal, esquivaTotal,
   slotDoItem, ehEquipavel, poderItem, descricaoItem, buffsAtivos, itensEquipados,
-  resolverConta, contaDaPessoa };
+  resolverConta, contaDaPessoa, SALDO_MAX, tetoSaldo, saldoTotal, sanearSaldo, creditar, avisoTeto, MINERIOS, minerioPorId, acharMinerio, durabilidadeMax, durabilidadeAtual, itemQuebrado, textoDurabilidade, materialReparo, custoReparo, gastarDurabilidade, avisoQuebrados, HABILIDADES, nivelHabilidade, ganharHabilidade, topHabilidades, registrarStreak, PRESTIGIO_NIVEL_MIN, conquistasDe, poderTotal, CLASSES_RPG, RECEITAS_FORJA, ENCANTAMENTO_MAX, nivelEncantamento, bonusEncantamento, custoEncantar };

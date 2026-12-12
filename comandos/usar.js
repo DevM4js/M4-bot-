@@ -41,6 +41,38 @@ module.exports = { name: 'usar', aliases: ['usaritem', 'consumir'], description:
     u.buffs.defesaExtra = (u.buffs.defesaExtra || 0) + item.valor;
     u.buffs.critExtra = (u.buffs.critExtra || 0) + 20;
     texto = `🌌 *${item.nome}* ativado!\n⚔️ +${item.valor} dano • 🛡️ +${item.valor} defesa • 💥 +20% crítico na próxima luta\nO chefão que se cuide 👹`;
+  } else if (item.efeito === 'reparo') {
+    const gastados = [...new Set(u.inventario)].map(r.itemPorId)
+      .filter(i => i && r.durabilidadeMax(i) > 0 && r.durabilidadeAtual(u, i) < r.durabilidadeMax(i))
+      .sort((a, b) => (r.durabilidadeAtual(u, a) / r.durabilidadeMax(a)) - (r.durabilidadeAtual(u, b) / r.durabilidadeMax(b)));
+    if (!gastados.length) { await responder(sock, msg.key.remoteJid, msg, '🔧 Seus equipamentos tão novinhos, guarda o kit pra depois!'); return; }
+    const alvo = gastados[0];
+    if (!u.durabilidade) u.durabilidade = {};
+    u.durabilidade[alvo.id] = r.durabilidadeMax(alvo);
+    texto = `🧰 Kit de Reparos usado!\n🔧 ${alvo.emoji} *${alvo.nome}* reparado sem gastar material: durabilidade ${r.durabilidadeMax(alvo)}/${r.durabilidadeMax(alvo)}`;
+  } else if (item.efeito === 'fenix') {
+    await responder(sock, msg.key.remoteJid, msg, '🪶 A *Pena de Fênix* fica na mochila: se você perder pro chefão, ela te revive sem perder moedas, sozinha.'); return;
+  } else if (item.efeito === 'evolucao') {
+    const pets = u.pets || [];
+    if (pets.length) {
+      const pet = pets[0];
+      pet.nivel = (pet.nivel || 1) + 1;
+      if (!String(pet.nome).includes('✨')) pet.nome = pet.nome + ' ✨';
+      texto = `🔷 *EVOLUÇÃO!* Seu pet *${pet.nome}* evoluiu pro nível ${pet.nivel}! 🎉`;
+    } else {
+      const arma = r.itemPorId(u.equipado && u.equipado.arma);
+      if (!arma) { await responder(sock, msg.key.remoteJid, msg, '🔷 Sem pet e sem arma equipada pra evoluir. Equipa uma arma ou adota um pet ($adotar) primeiro!'); return; }
+      if (!u.encantamentos) u.encantamentos = {};
+      if ((u.encantamentos[arma.id] || 0) >= r.ENCANTAMENTO_MAX) { await responder(sock, msg.key.remoteJid, msg, '🌌 Sua arma já tá no encantamento máximo! Guarda a pedra.'); return; }
+      u.encantamentos[arma.id] = (u.encantamentos[arma.id] || 0) + 1;
+      texto = `🔷 *EVOLUÇÃO!* ${arma.emoji} *${arma.nome}* evoluiu pra ✨ +${u.encantamentos[arma.id]} sem chance de falhar!`;
+    }
+  } else if (item.efeito === 'pet') {
+    const pets = u.pets || [];
+    if (!pets.length) { await responder(sock, msg.key.remoteJid, msg, '🍖 Você não tem pet ainda. Adota um com $adotar <tipo> [nome] 🐾'); return; }
+    const pet = pets[0];
+    pet.fome = 0; pet.nivel = (pet.nivel || 1) + 1;
+    texto = `🍖 *${pet.nome}* comeu a Ração Premium, tá de barriga cheia e subiu pro nível ${pet.nivel}! 🐾`;
   } else if (item.efeito === 'fuga') {
     await responder(sock, msg.key.remoteJid, msg, '📜 O *Pergaminho de Fuga* não precisa usar: ele fica na mochila e te salva sozinho se você perder pro chefão, sem perder moedas 👹');
     return;

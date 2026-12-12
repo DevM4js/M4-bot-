@@ -19,7 +19,8 @@ module.exports={name:'saida',aliases:['bye','despedida','adeus'],description:'Me
     if(url.startsWith('http')){ cfg.saida.foto=url; wb.set(jid,cfg); await responder(sock,jid,msg,'✅ Foto do saida salva!'); return; }
     await responder(sock,jid,msg,'Marque uma foto, GIF ou vídeo curto: responda a mídia com $ftback (ou $saida foto), ou mande a mídia com a legenda $ftback. Tambem vale link: $saida foto https://link.jpg'); return; }
   if(sub==='semfoto'){ wb.removerMidia(jid,'saida'); await responder(sock,jid,msg,'✅ Foto da saida removida, agora so texto.'); return; }
-  if(sub==='ver'){ await responder(sock,jid,msg,`👋 Saida: ${cfg.saida.on?'ligada ✅':'desligada ❌'}\nTexto: ${cfg.saida.text}\nFoto: ${cfg.saida.foto||'nenhuma'}`); return; }
+  if(sub==='fotopessoa'){ const v=(args[1]||'').toLowerCase(); if(v!=='on'&&v!=='off'){ await responder(sock,jid,msg,'Use: $saida fotopessoa on (foto de quem sair) ou off (mídia do $ftbv/$ftback)'); return; } cfg.saida.fotoPessoa=v==='on'; wb.set(jid,cfg); await responder(sock,jid,msg,`✅ Foto da pessoa no saida: ${v==='on'?'ligada 📸':'desligada (usa a mídia marcada)'}`); return; }
+  if(sub==='ver'){ await responder(sock,jid,msg,`👋 Saida: ${cfg.saida.on?'ligada ✅':'desligada ❌'}\nTexto: ${cfg.saida.text}\nFoto: ${cfg.saida.fotoPessoa===false?(cfg.saida.foto||'nenhuma'):'foto de perfil da pessoa 📸'}`); return; }
   if(sub==='teste'){ await wb.enviar(sock,jid,'saida', sender, 'este grupo'); return; }
   await responder(sock,jid,msg,`👋 *Saida (so ADM)*\n\n$saida on / off\n$saida texto {nome} saiu do grupo {grupo}!\n$ftback — foto/GIF da saída (marque a mídia)\n$saida semfoto\n$saida ver\n$saida teste`);
  } };

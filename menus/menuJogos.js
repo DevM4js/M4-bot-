@@ -20,6 +20,11 @@ ${p}chorar @pessoa — chorar
 ${p}sorrir @pessoa — sorrir
 ${p}acenar @pessoa — acenar
 ${p}cutucar @pessoa — cutucar
+${p}bater @pessoa — bater de brincadeira
+${p}rir @pessoa — rir
+${p}envergonhado @pessoa — ficar com vergonha
+${p}convencido @pessoa — fazer pose de convencido
+${p}provocar @pessoa — provocar de brincadeira
 
 ━━━━━━━━━━━━━━━
 

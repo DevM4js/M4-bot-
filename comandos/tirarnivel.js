@@ -13,5 +13,5 @@ module.exports={name:'tirarnivel',aliases:['removernivel'],description:'Tirar n�
   const id=idDoXP(r.ids);
   const antes=nv.get(id);
   const depois=nv.addXP(id,-qtd*nv.XP_POR_NIVEL);
-  await responder(sock,msg.key.remoteJid,msg,`👑 *NÍVEL REMOVIDO!*\n⚡ -${fmt(qtd)} nível(is) da pessoa marcada\n${antes.rank.emoji} Lv.${fmt(antes.level)} → ${depois.rank.emoji} *${depois.rank.nome} Lv.${fmt(depois.level)}*\n✨ XP total: ${fmt(depois.xp)}`);
+  await responder(sock,msg.key.remoteJid,msg,`👑 *PATENTE REMOVIDA!* (nível do bot)\n⚡ -${fmt(qtd)} nível(is) da pessoa marcada\n${antes.rank.emoji} Lv.${fmt(antes.level)} → ${depois.rank.emoji} *${depois.rank.nome} Lv.${fmt(depois.level)}*\n✨ XP total: ${fmt(depois.xp)}`);
  } };

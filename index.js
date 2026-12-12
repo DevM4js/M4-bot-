@@ -136,7 +136,7 @@ async function start(){
       const meta=await sock.groupMetadata(u.id).catch(()=>null);
       const grupo=meta?.subject||'o grupo';
       for(const part of u.participants){
-        if(u.action==='add') await wb.enviar(sock, u.id, 'bemvindo', part, grupo);
+        if(u.action==='add'){ try{ require('./utils/atividade').registrarEntrada(u.id, require('./utils/identidade').normalizarJid(part)||part); }catch(e){} await wb.enviar(sock, u.id, 'bemvindo', part, grupo); }
         if(u.action==='add'){
           try{
             const atividade=require('./utils/atividade');
@@ -281,6 +281,12 @@ async function start(){
     const nomeCmd=ehComando?(body.slice(prefix.length).trim().split(/\s+/)[0]||'').toLowerCase():'';
     const semPrefixo=body.trim().toLowerCase();
     const ehPalavraPrefixo=['prefixo','prefix','qual o prefixo','qual e o prefixo','qual é o prefixo'].includes(semPrefixo);
+    // Contadores do $perfil: mensagens e comandos por pessoa/grupo
+    if(ehGrupo && !msg.key.fromMe){
+      try{ const idPerfil=require('./utils/identidade').idDoRemetente(msg,sock);
+        if(idPerfil) require('./utils/atividade').registrarMensagem(jid, idPerfil, {comando:ehComando, nome:msg.pushName||''});
+      }catch(e){}
+    }
     const grupoUtil=require('./utils/grupo');
     const ehDono=grupoUtil.ehDono(msg,sock);
     if(ehGrupo && !msg.key.fromMe && !ehDono){
@@ -411,7 +417,7 @@ async function start(){
       // aluguel ja retornaram nos hooks acima, entao aqui so chega onde
       // comando executaria mesmo.
       const sugestoes=require('./utils/sugestao').sugerir(name,commands);
-      const texto=require('./utils/vida').desconhecido(name,prefix,sugestoes);
+      const texto=require('./utils/vida').desconhecido(name,prefix,sugestoes,config.botName);
       await sock.sendMessage(jid,{text:texto},{quoted:msg});
       return;
     }

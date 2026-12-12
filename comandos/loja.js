@@ -9,8 +9,10 @@ const CATEGORIAS = [
   ['escudos', '🛡️ *ESCUDOS*', ['escudo']],
   ['acessorios', '💍 *ACESSÓRIOS* (anel, amuleto, capa, botas, elmo)', ['acessorio']],
   ['pocoes', '🧪 *POÇÕES E CONSUMÍVEIS* (usar com $usar)', ['consumivel']],
+  ['picaretas', '⛏️ *PICARETAS* (pra $minerar pedras raras)', ['picareta']],
+  ['ferramentas', '🧰 *FERRAMENTAS E UTILIDADES* (vara, lanterna, cofre, kit de forja)', ['ferramenta','utilidade']],
 ];
-module.exports={name:'loja',aliases:['lojarpg','lojaarmas'],description:'Loja RPG: armas, armaduras, acessórios e poções',
+module.exports={name:'loja',aliases:['lojarpg','lojaarmas'],description:'Loja RPG: armas, armaduras, acessórios, poções e picaretas',
  async run(sock,msg,args){
   const {u}=r.resolverConta(msg,sock);
   const filtro=(args[0]||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -20,7 +22,7 @@ module.exports={name:'loja',aliases:['lojarpg','lojaarmas'],description:'Loja RP
     `${titulo}\n`+r.ITENS.map((item,i)=>({item,i})).filter(x=>tipos.includes(x.item.tipo)).map(x=>linha(x.item,x.i)).join('\n')
   ).join('\n\n━━━━━━━━━━━━━━━\n\n');
   await responder(sock,msg.key.remoteJid,msg,
-`🛒 *LOJA RPG* ⚔️
+`╭━━━⊱ 🛒 *LOJA M4 BOT* ⊱━━━╮\n│ Equipamentos, ferramentas e poções\n╰━━━━━━━━━━━━━━━━━━━━╯
 ${u?`💰 Seu saldo: *${u.moedas.toLocaleString('pt-BR')} moedas* • Nível RPG ${u.level}`:'Cria sua conta com $criarconta pra comprar!'}
 
 ${secoes}
@@ -29,5 +31,6 @@ ${secoes}
 
 Comprar: $comprar <nome ou número>
 Equipar: $equipar <item> • Usar poção: $usar <item>
-Seus itens: $inventario • Só uma parte: $loja pocoes`);
+Seus itens: $inventario • Só uma parte: $loja pocoes
+⛏️ Minerar: $loja picaretas • Vender pedras: $mercador • Reparar: $reparar`);
  } };

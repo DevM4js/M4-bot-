@@ -8,8 +8,9 @@ module.exports={name:'pix',aliases:['transferir'],description:'Transfere moedas 
   const m=(msg.message?.extendedTextMessage?.contextInfo?.mentionedJid||[]);
   const q=parseInt(args[1]);
   if(!m.length||!q||q<=0){ await responder(sock,jid,msg,'Use: $pix @pessoa <valor>\nEx: $pix @Ana 50'); return; }
+  if(m[0].split('@')[0].replace(/[^0-9]/g,'')===(msg.key.participant||jid).split('@')[0].replace(/[^0-9]/g,'')){ await responder(sock,jid,msg,'😅 Transferir pra si mesmo não vale (e não duplica moeda, espertinho).'); return; }
   const eu=r.get(id); if(!eu){ await responder(sock,jid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
   if(q>eu.moedas){ await responder(sock,jid,msg,`Voce so tem ${eu.moedas} moedas.`); return; }
   const outro=r.get(m[0]); if(!outro){ await responder(sock,jid,msg,'Essa pessoa ainda nao tem conta. Ela precisa criar com $criarconta.'); return; }
-  eu.moedas-=q; r.save(id,eu); outro.moedas+=q; r.save(m[0],outro);
-  await responder(sock,jid,msg,`💸 *PIX!*\n\nVoce enviou *${q} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`); } };
+  const res=r.creditar(outro,q); eu.moedas-=res.creditado; eu.karma=(eu.karma||0)+2; r.save(id,eu); r.save(m[0],outro);
+  await responder(sock,jid,msg,`💸 *PIX!*\n\nVoce enviou *${res.creditado} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`); } };

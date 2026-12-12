@@ -18,5 +18,5 @@ module.exports = { name:'nivel', aliases:['level','xp','meunivel'], description:
   const prog=nv.xpParaProximo(n.xp);
   const nome=msg.pushName||'Você';
   await responder(sock, msg.key.remoteJid, msg,
-`⚡ SEU NÍVEL\n${vida.SEP}\n👤 ${nome}\n${n.rank.emoji} ${n.rank.nome} Lv.${n.level}\n✨ XP: ${prog.atual}/${prog.falta} (total: ${n.xp})\n💬 Mensagens: ${n.msgs}\n${vida.SEP}\nCada mensagem vale ${nv.XP_POR_MSG} XP.\nFaltam ${prog.falta-prog.atual} XP pro próximo nível. Bora! 🚀`);
+`⚡ SEU NÍVEL DO BOT (patente)\n${vida.SEP}\n👤 ${nome}\n${n.rank.emoji} ${n.rank.nome} Lv.${n.level}\n✨ XP: ${prog.atual}/${prog.falta} (total: ${n.xp})\n💬 Mensagens: ${n.msgs}\n${vida.SEP}\nCada mensagem vale ${nv.XP_POR_MSG} XP. O nível RPG é outro: sobe jogando ($boss, $minerar, $pescar) e aparece no $statusrpg.\nFaltam ${prog.falta-prog.atual} XP pro próximo nível. Bora! 🚀`);
  } };

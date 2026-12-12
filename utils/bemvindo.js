@@ -13,7 +13,7 @@ function get(jid){
   return d[jid];
 }
 function set(jid, data){ const d=load(); d[jid]=data; save(d); }
-function format(text, nome, grupo){ return (text||'').replaceAll('{nome}',nome).replaceAll('{grupo}',grupo).replaceAll('{numero}',nome); }
+function format(text, nome, grupo){ return (text||'').replaceAll('{nome}',nome).replaceAll('@nome',nome).replaceAll('{grupo}',grupo).replaceAll('@grupo',grupo).replaceAll('{numero}',nome); }
 async function isAdmin(sock, jid, sender){
   // Delega pro utils/grupo, que reconhece ADM mesmo com LID/sufixo.
   try{ return await require('./grupo').ehAdmin(sock,jid,sender); }catch(e){ return false; }
@@ -73,6 +73,7 @@ function removerMidia(jid, tipo){
   removerArquivosMidia(jid,tipo);
   const cfg=get(jid);
   cfg[tipo].foto='';
+  delete cfg[tipo].fotoPessoa;
   set(jid,cfg);
 }
 // $ftbv / $ftback: ADM (ou dono) marca foto/GIF/vídeo curto e salva
@@ -110,7 +111,7 @@ async function comandoMidia(sock, msg, args, tipo){
     return;
   }
   const cfg=get(jid);
-  cfg[tipo].foto=salvarMidia(jid,tipo,m.buf,m.ext);
+  cfg[tipo].foto=salvarMidia(jid,tipo,m.buf,m.ext); cfg[tipo].fotoPessoa=false;
   set(jid,cfg);
   const nomeMidia=m.tipo==='imagem'?'Foto':(m.tipo==='gif'?'GIF':'Vídeo');
   await responder(sock,jid,msg,`✅ ${nomeMidia} ${doRotulo} salva! 🎉\nAgora quem ${tipo==='bemvindo'?'entrar':'sair'} recebe ela com a mensagem. Testa com $${tipo} teste 👀`);
@@ -124,6 +125,17 @@ async function enviar(sock, jid, tipo, partJid, grupo){
   const nome='@'+String(partJid||'').split('@')[0];
   const txt=format(c.text, nome, grupo);
   const foto=c.foto||'';
+  // Padrao: foto de perfil de quem entrou/saiu (ou padrao sem
+  // foto) acompanhando o texto. Midia custom do $ftbv/$ftback so
+  // entra se o ADM escolheu ela (fotoPessoa===false).
+  if(c.fotoPessoa!==false || !foto){
+    try{
+      const { obterFoto }=require('./fotoPerfil');
+      const f=await obterFoto(sock,[partJid]);
+      await sock.sendMessage(jid,{image:f.image,caption:txt,mentions:[partJid]});
+      return;
+    }catch(e){ /* cai pro fluxo antigo abaixo */ }
+  }
   if(foto.startsWith('local:')){
     const p=path.join(__dirname,'..', foto.slice(6));
     if(fs.existsSync(p)){

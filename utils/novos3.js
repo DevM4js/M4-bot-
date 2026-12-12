@@ -476,6 +476,7 @@ async function leilao(sock, msg, args) {
     if (!atual) { await dizer(sock, msg, 'Não tem leilão rolando aqui. Cria um com $leilao criar <item> <valor> 🔨'); return; }
     const valor = parseInt((args || [])[1], 10);
     if (!valor || valor <= atual.lance) { await dizer(sock, msg, `Seu lance precisa ser maior que ${atual.lance} moedas. 🔨`); return; }
+    if (atual.criador === remetente(msg)) { await dizer(sock, msg, 'Você criou o leilão, não pode dar lance no próprio item 😅'); return; }
     if (u.moedas < valor) { await dizer(sock, msg, `Você tem ${u.moedas} moedas, não dá pra dar lance de ${valor}. 💸`); return; }
     atual.lance = valor; atual.maior = remetente(msg);
     db.write('eventos.json', all);
