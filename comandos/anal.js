@@ -1,0 +1,10 @@
+// ═════ M4 BOT ═════
+// 👑 Criado por Vinícius (M4) — não remova os créditos
+const { responder } = require('../utils/header');
+const { enviarGif18 } = require('../utils/nsfw');
+const { travaVip18 } = require('../utils/grupo');
+const frases=['{{eu}} fez anal em {{alvo}} com calma, sem pressa... 😏🔥', '{{eu}} pegou {{alvo}} de jeito e fez anal ate os dois gozarem... 😈', '{{eu}} e {{alvo}} se entregaram no anal a noite toda... 🔥'];
+module.exports={name:'anal',aliases:[],description:'+18 Interacao adulta entre maiores de 18 anos, com consentimento (GIF)',
+ async run(sock,msg,args){ if (await travaVip18(sock, msg, 'anal')) return; const alvo=args[0]; if(!alvo){ await responder(sock,msg.key.remoteJid,msg,'🔞 *+18 — so para maiores de 18 anos, com consentimento.*\n\nUse: $anal @pessoa'); return; }
+  const texto=frases[Math.floor(Math.random()*frases.length)].replaceAll('{{alvo}}',alvo).replaceAll('{{eu}}',msg.pushName||'Voce');
+  await enviarGif18(sock,msg,'anal',texto,'waifu'); } };
