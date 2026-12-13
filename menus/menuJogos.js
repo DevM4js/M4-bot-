@@ -87,6 +87,16 @@ ${p}pokemon <nome> — info do Pokémon
 
 ━━━━━━━━━━━━━━━
 
+🏆 *RANKS DO GRUPO* 📸
+${p}rankgays — rank gay do dia
+${p}rankcorno — rank corno do dia
+${p}ranklesbicas — rank lésbicas do dia
+${p}rankpassivas — rank passivas do dia
+${p}ranklegal — quem é mais legal
+${p}rankativo — msgs/comandos/figurinhas (só ADM)
+
+━━━━━━━━━━━━━━━
+
 🔮 *SORTE, FRASES E CANTADAS*
 ${p}bola8 <pergunta> — bola mágica
 ${p}elogio @pessoa — elogio bonito

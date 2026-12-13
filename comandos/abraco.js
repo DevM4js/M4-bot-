@@ -2,5 +2,6 @@
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 const { responder } = require('../utils/header');
 const { enviarGifSfw } = require('../utils/gif');
+const { resolverAlvo } = require('../utils/mencao');
 module.exports={name:'abraco',aliases:['abracar','abraçar'],description:'Interacao abraco (GIF)',
- async run(sock,msg,args){ const alvo=args[0]||'o bot'; const texto=`🤗 Voce abracou ${alvo}!`; const ok=await enviarGifSfw(sock,msg,'hug',texto); if(!ok) await responder(sock,msg.key.remoteJid,msg,texto); } };
+ async run(sock,msg,args){ const alvoInfo=await resolverAlvo(sock,msg,args,'o bot'); const alvo=alvoInfo.texto; const texto=`🤗 Voce abracou ${alvo}!`; const ok=await enviarGifSfw(sock,msg,'hug',texto,alvoInfo.mentions); if(!ok) await sock.sendMessage(msg.key.remoteJid,{text:texto,...(alvoInfo.mentions.length?{mentions:alvoInfo.mentions}:{})},{quoted:msg}); } };

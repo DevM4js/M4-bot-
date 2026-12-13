@@ -33,6 +33,8 @@ function load(dir){ const m=new Map(); const walk=(d)=>{ for(const f of fs.readd
 const commands=load(path.join(__dirname,'comandos'));
 // Cooldown da resposta inteligente (20s por usuario, so em memoria).
 const iaCooldown=new Map();
+// Aviso do modo so-ADM ($soadm): 1 por pessoa/grupo a cada 60s.
+const soadmAviso=new Map();
 let escolhaFeita=false, usePairingGlobal=null, botNumberGlobal='';
 let versaoWA=null;
 async function getVersaoWA(){ if(versaoWA) return versaoWA; const {version}=await fetchLatestBaileysVersion(); versaoWA=version; return version; }
@@ -281,14 +283,25 @@ async function start(){
     const nomeCmd=ehComando?(body.slice(prefix.length).trim().split(/\s+/)[0]||'').toLowerCase():'';
     const semPrefixo=body.trim().toLowerCase();
     const ehPalavraPrefixo=['prefixo','prefix','qual o prefixo','qual e o prefixo','qual é o prefixo'].includes(semPrefixo);
-    // Contadores do $perfil: mensagens e comandos por pessoa/grupo
+    // Contadores do $perfil/$rankativo: mensagens, comandos e
+    // figurinhas por pessoa/grupo (figurinha normal, com som ou
+    // Lottie conta no contador de figurinhas).
     if(ehGrupo && !msg.key.fromMe){
       try{ const idPerfil=require('./utils/identidade').idDoRemetente(msg,sock);
-        if(idPerfil) require('./utils/atividade').registrarMensagem(jid, idPerfil, {comando:ehComando, nome:msg.pushName||''});
+        const ehFigurinha=require('./utils/midia').ehFigurinha(msg.message);
+        if(idPerfil) require('./utils/atividade').registrarMensagem(jid, idPerfil, {comando:ehComando, figurinha:ehFigurinha, nome:msg.pushName||''});
       }catch(e){}
     }
     const grupoUtil=require('./utils/grupo');
     const ehDono=grupoUtil.ehDono(msg,sock);
+    // Mute1/mute2 (so ADM aplica): mute1 apaga tudo que a pessoa
+    // mandar; mute2 bane se ela mandar qualquer coisa. Vale pra
+    // mensagem comum e pra comando, antes de qualquer outra coisa.
+    // ADM e dono nunca sofrem mute (checado dentro do utils/mute).
+    if(ehGrupo && !msg.key.fromMe && !ehDono){
+      try{ if(await require('./utils/mute').processar(sock,msg)) return; }
+      catch(e){ console.log('Erro mute:',e.message); }
+    }
     if(ehGrupo && !msg.key.fromMe && !ehDono){
       // Anti-link: vale para qualquer mensagem em grupo. Se agiu
       // (apagou/removeu/avisou), a mensagem nao vira comando.
@@ -371,7 +384,13 @@ async function start(){
           const ehAdm=idRem?await grupoUtil.ehAdmin(sock,jid,idRem):false;
           if(!ehAdm){
             if(cfgGrupo.soadm){
-              await sock.sendMessage(jid,{text:'🛡️ Neste grupo só ADM pode usar comandos agora. Fala com um administrador! 😉'},{quoted:msg});
+              // Avisa curto, sem floodar: no maximo 1 aviso por
+              // pessoa a cada 60s; depois disso, silencio total.
+              const chaveAviso=jid+':'+(idRem||'');
+              if(Date.now()-(soadmAviso.get(chaveAviso)||0)>=60000){
+                soadmAviso.set(chaveAviso,Date.now());
+                await sock.sendMessage(jid,{text:'🛡️ Neste grupo só ADM pode usar o bot agora. Fala com um administrador! 😉'},{quoted:msg});
+              }
               return;
             }
             if(idRem && !novos4.podeComandar(jid,idRem,cfgGrupo.slowmode)) return;

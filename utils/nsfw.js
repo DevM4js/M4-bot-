@@ -2,7 +2,7 @@
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 const axios=require('axios');
 const apis=require('./apis');
-const {normalizarVideoWhatsapp}=require('./video');
+const {normalizarVideoWhatsapp,comprimirGifMp4}=require('./video');
 const {idDoRemetente,normalizarJid,digitosDe}=require('./identidade');
 const db=require('./db');
 // APIs +18 GRATIS, sem chave (testadas):
@@ -264,38 +264,50 @@ async function enviarVideo18(sock,msg,opts){
   await sock.sendMessage(msg.key.remoteJid,{text:CAB18+'As APIs +18 estão fora do ar agora 😅\nMas você pode buscar "'+nomeBusca+'" aqui: '+linkBusca+'\nTenta o comando de novo daqui a pouco!'}, {quoted:msg});
   return 'texto';
 }
-// GIF +18 das interacoes picantes: RedGifs GIF (SD) -> foto de
-// reserva -> texto roleplay no chat. Mesmo teto de tempo e mesma
-// regra de nunca ficar em silencio se o PV falhar.
-async function enviarGif18(sock,msg,termo,texto,catWaifu){
+// GIF +18 das interacoes picantes: GIF DE VERDADE em loop
+// (gifPlayback), leve (<2MB, ~480px, poucos segundos) e abrindo
+// sozinho — nada de video pesado pra baixar. Baixa o SD de cada
+// resultado do RedGifs, comprime/corta com ffmpeg e valida o
+// tamanho; nao coube ou falhou, tenta o proximo resultado e
+// depois a foto de reserva (waifu.pics -> nekos.life) e o texto.
+// Nunca manda o arquivo grande original.
+async function enviarGif18(sock,msg,termo,texto,catWaifu,mentions){
   const d=await destinoPV(sock,msg);
   const cab='🔞 *+18 — so para maiores de 18 anos, com consentimento.*\n\n';
+  // Mencao so renderiza o nome no chat onde a pessoa esta (grupo).
+  const mencoes=(mentions&&mentions.length&&d.pv===msg.key.remoteJid)?{mentions}:{};
   const deadline=Date.now()+65000;
   let erroEntrega=false;
   try{
-    const v=await comTimeout(redgifsVideoValido(termo,5,{preferirSd:true}),orcamento(deadline,35000),'buscar/baixar gif');
-    if(v){
-      let video=v.buf;
-      if(restante(deadline)>8000){
-        video=(await comTimeout(normalizarVideoWhatsapp(v.buf,orcamento(deadline,35000)),orcamento(deadline,40000),'converter gif').catch(()=>null))||v.buf;
-      }
-      if(await entregarPV(sock,msg,d,{video,mimetype:'video/mp4',gifPlayback:true,caption:cab+texto})) return 'gif';
+    const lista=await comTimeout(redgifsSearch(termo,8),orcamento(deadline,20000),'buscar gif');
+    let tentativas=0;
+    for(const g of lista){
+      if(tentativas>=4||restante(deadline)<8000) break;
+      const url=g.sd||g.gif;
+      if(!url) continue;
+      tentativas++;
+      const bruto=await comTimeout(baixarVideo(url),orcamento(deadline,25000),'baixar gif').catch(()=>null);
+      if(!bruto){ console.log('⚠️ +18: download do GIF falhou, tentando o proximo resultado.'); continue; }
+      const leve=await comTimeout(comprimirGifMp4(bruto,orcamento(deadline,35000)),orcamento(deadline,40000),'comprimir gif').catch(()=>null);
+      if(!leve){ console.log('⚠️ +18: GIF nao coube leve (<2MB) ou sem ffmpeg, tentando o proximo resultado.'); continue; }
+      if(await entregarPV(sock,msg,d,{video:leve,mimetype:'video/mp4',gifPlayback:true,caption:cab+texto,...mencoes})) return 'gif';
       erroEntrega=true;
+      break;
     }
   }catch(e){ console.log('⚠️ +18: GIF do RedGifs nao entregou ('+(e&&e.message||e)+'), tentando reserva.'); }
   if(!erroEntrega&&restante(deadline)>5000){
     const foto=await comTimeout(foto18Reserva(catWaifu),orcamento(deadline,20000),'buscar foto de reserva').catch(()=>null);
     if(foto){
-      if(await entregarPV(sock,msg,d,{image:{url:foto.url},caption:cab+texto})) return 'foto';
+      if(await entregarPV(sock,msg,d,{image:{url:foto.url},caption:cab+texto,...mencoes})) return 'foto';
       erroEntrega=true;
     }
   }
   if(erroEntrega){
     // entregarPV ja avisou o grupo; manda o roleplay aqui mesmo.
-    await sock.sendMessage(msg.key.remoteJid,{text:cab+texto},{quoted:msg});
+    await sock.sendMessage(msg.key.remoteJid,{text:cab+texto,...(mentions&&mentions.length?{mentions}:{})},{quoted:msg});
     return 'falha-pv';
   }
-  await sock.sendMessage(msg.key.remoteJid,{text:cab+texto},{quoted:msg});
+  await sock.sendMessage(msg.key.remoteJid,{text:cab+texto,...(mentions&&mentions.length?{mentions}:{})},{quoted:msg});
   return 'texto';
 }
 module.exports={waifuNsfw,nekosLewd,foto18Reserva,redgifsSearch,epornerBuscar,destinoPV,responderPV,entregarPV,avisarFalhaPV,modoMidia18,setModoMidia18,baixarVideo,redgifsVideoValido,enviarGif18,enviarVideo18};

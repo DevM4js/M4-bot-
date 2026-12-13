@@ -48,6 +48,14 @@ function normalizarMensagem(msg) {
   return msg;
 }
 
+// Figurinha de verdade: normal, com som ou Lottie, mesmo dentro
+// de mensagem efêmera/visualização única. Usado pelo contador do
+// $rankativo no hook de mensagens.
+function ehFigurinha(message) {
+  const m = desembrulhar(message);
+  return !!(m.stickerMessage || m.audioStickerMessage || m.lottieStickerMessage);
+}
+
 function textoDaMensagem(message) {
   const m = desembrulhar(message);
   return (
@@ -146,4 +154,4 @@ async function baixarMidia(sock, msg, container) {
   throw ultimoErro || new Error('não consegui baixar a mídia');
 }
 
-module.exports = { desembrulhar, normalizarMensagem, textoDaMensagem, midiaMarcada, baixarMidia };
+module.exports = { desembrulhar, normalizarMensagem, ehFigurinha, textoDaMensagem, midiaMarcada, baixarMidia };

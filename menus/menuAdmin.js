@@ -22,6 +22,11 @@ ${p}denuncias — ver denúncias
 🔇 *CONTROLE DO GRUPO*
 ${p}mute — silenciar grupo
 ${p}desmute — liberar grupo
+${p}mute1 @pessoa — apaga tudo que ela mandar
+${p}unmute1 @pessoa — tirar o mute1
+${p}mute2 @pessoa — mandou mensagem, é banido
+${p}unmute2 @pessoa — tirar o mute2
+${p}mutados — lista de mutados
 ${p}del — apagar mensagem
 ${p}hidetag — marcar todos escondido
 ${p}citar <texto> — citar marcando todos
@@ -85,7 +90,7 @@ ${p}rebaixartempo @pessoa — tirar ADM
 
 🛡️ *CONTROLE DO GRUPO*
 ${p}slowmode — modo lento
-${p}soadm — só ADM usa comando
+${p}soadm on/off — bot livre só pra ADM
 ${p}fechargrupo — fechar o grupo
 ${p}abrirgrupo — abrir o grupo
 ${p}avisoadm — avisar os ADMs

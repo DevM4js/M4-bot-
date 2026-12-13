@@ -3,8 +3,9 @@
 const { responder } = require('../utils/header');
 const { enviarGif18 } = require('../utils/nsfw');
 const { travaVip18 } = require('../utils/grupo');
+const { resolverAlvo } = require('../utils/mencao');
 const frases=['{{eu}} amarrou {{alvo}} na cama e fez o que quis... 😏⛓️', '{{eu}} prendeu {{alvo}} com cordas e provocou sem pressa... 😈', '{{eu}} amarrou as maos de {{alvo}} e tomou o controle... 🔥'];
 module.exports={name:'amarrar',aliases:['bondage', 'amarrada'],description:'+18 Interacao adulta entre maiores de 18 anos, com consentimento (GIF)',
- async run(sock,msg,args){ if (await travaVip18(sock, msg, 'amarrar')) return; const alvo=args[0]; if(!alvo){ await responder(sock,msg.key.remoteJid,msg,'🔞 *+18 — so para maiores de 18 anos, com consentimento.*\n\nUse: $amarrar @pessoa'); return; }
+ async run(sock,msg,args){ if (await travaVip18(sock, msg, 'amarrar')) return; const alvoInfo=await resolverAlvo(sock,msg,args); const alvo=alvoInfo.texto; if(!alvoInfo.temAlvo){ await responder(sock,msg.key.remoteJid,msg,'🔞 *+18 — so para maiores de 18 anos, com consentimento.*\n\nUse: $amarrar @pessoa'); return; }
   const texto=frases[Math.floor(Math.random()*frases.length)].replaceAll('{{alvo}}',alvo).replaceAll('{{eu}}',msg.pushName||'Voce');
-  await enviarGif18(sock,msg,'bondage',texto,'trap'); } };
+  await enviarGif18(sock,msg,'bondage',texto,'trap',alvoInfo.mentions); } };

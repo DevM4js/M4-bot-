@@ -94,6 +94,52 @@ async function normalizarVideoWhatsapp(buf, timeoutMs) {
   }
 }
 
+// GIF de verdade pro WhatsApp: MP4 curtinho em loop (gifPlayback),
+// leve e abrindo sozinho — nada de vídeo pesado pra baixar.
+// Corta em poucos segundos, largura máxima ~480px, sem áudio,
+// fps baixo e bitrate limitado, mirando abaixo de 2MB. Se a
+// primeira passada passar do alvo, tenta menor ainda. Se mesmo
+// assim não couber (ou não tiver ffmpeg), devolve null e quem
+// chamou cai pra próxima fonte — nunca manda o arquivo pesado.
+const LIMITE_GIF_BYTES = 2 * 1024 * 1024;
+async function passadaGif(entrada, saida, larguraMax, fps, segundos, crf, maxrateKbps, timeoutMs) {
+  await execFileAsync('ffmpeg', [
+    '-y', '-i', entrada,
+    '-t', String(segundos),
+    '-map', '0:v:0',
+    '-vf', `fps=${fps},scale=w='if(gt(iw,${larguraMax}),${larguraMax},iw)':h=-2,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
+    '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0',
+    '-preset', 'veryfast', '-crf', String(crf),
+    '-maxrate', `${maxrateKbps}k`, '-bufsize', `${maxrateKbps * 2}k`,
+    '-an', '-movflags', '+faststart',
+    saida,
+  ], { timeout: timeoutMs || 60000 });
+  const buf = fs.readFileSync(saida);
+  if (buf.length < 1000 || buf.toString('ascii', 4, 8) !== 'ftyp') return null;
+  return buf;
+}
+async function comprimirGifMp4(buf, timeoutMs) {
+  if (!buf || buf.length < 1000) return null;
+  if (!(await temFfmpeg())) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4gif-'));
+  try {
+    const entrada = path.join(dir, 'in.bin');
+    const saida = path.join(dir, 'out.mp4');
+    fs.writeFileSync(entrada, buf);
+    let out = await passadaGif(entrada, saida, 480, 15, 6, 30, 700, timeoutMs).catch(() => null);
+    if (out && out.length > LIMITE_GIF_BYTES) {
+      const menor = await passadaGif(entrada, saida, 360, 12, 5, 34, 450, timeoutMs).catch(() => null);
+      if (menor) out = menor;
+    }
+    if (!out || out.length > LIMITE_GIF_BYTES) return null;
+    return out;
+  } catch (e) {
+    return null;
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
 // Baixa um vídeo de uma URL, confere se é MP4 e normaliza.
 // Devolve buffer pronto pra enviar ou null (quem chamou decide o
 // fallback, ex. mandar a URL direto).
@@ -111,4 +157,4 @@ async function baixarENormalizar(url) {
   } catch (e) { return null; }
 }
 
-module.exports = { normalizarVideoWhatsapp, baixarENormalizar, temFfmpeg, LIMITE_BYTES };
+module.exports = { normalizarVideoWhatsapp, baixarENormalizar, comprimirGifMp4, temFfmpeg, LIMITE_BYTES, LIMITE_GIF_BYTES };

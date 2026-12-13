@@ -106,7 +106,7 @@ function interacao(categoria, montarTexto) {
   return async function (sock, msg, args) {
     const a = alvo(msg, args);
     const texto = montarTexto(a.texto, nome(msg));
-    const ok = await enviarGifSfw(sock, msg, categoria, texto);
+    const ok = await enviarGifSfw(sock, msg, categoria, texto, a.mentions);
     if (!ok) await responderMencao(sock, msg, texto, a.mentions);
   };
 }
