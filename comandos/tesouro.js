@@ -4,7 +4,7 @@ const { responder } = require('../utils/header');
 const vida=require('../utils/vida');
 const r=require('../utils/rpg');
 module.exports={name:'tesouro',aliases:[],description:'Caca ao tesouro: acha moedas ou nada (espera 30 min)',
- async run(sock,msg){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
+ async run(sock,msg){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
   const agora=Date.now();
   if(agora-(u.ultimoTesouro||0)<30*60*1000){ const s=Math.ceil((30*60*1000-(agora-u.ultimoTesouro))/60000); await responder(sock,msg.key.remoteJid,msg,`🗺️ Voce ja cacou tesouro! Espere ${s} min para cacar de novo.`); return; }
   u.ultimoTesouro=agora; r.save(id,u);

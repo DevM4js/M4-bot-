@@ -3,7 +3,7 @@
 const { responder } = require('../utils/header');
 const r=require('../utils/rpg');
 module.exports={name:'investir',aliases:['invest'],description:'Investe moedas: pode dobrar ou perder tudo (espera 5 min)',
- async run(sock,msg,args){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
+ async run(sock,msg,args){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
   const v=args[0]==='all'?u.moedas:parseInt(args[0]);
   if(!v||v<10){ await responder(sock,msg.key.remoteJid,msg,'Quanto você quer investir? 💰\nUse: $investir <valor> ou $investir all\nMínimo: 10 moedas.'); return; }
   if(v>u.moedas){ await responder(sock,msg.key.remoteJid,msg,`Você só tem ${u.moedas} moedas, não dá pra investir ${v} 😅`); return; }

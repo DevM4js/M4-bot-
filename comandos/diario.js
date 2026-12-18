@@ -3,7 +3,7 @@
 const { responder } = require('../utils/header');
 const rpg=require('../utils/rpg');
 module.exports={name:'diario',aliases:['daily','recompensa'],description:'Recompensa diaria do RPG (1x por dia, +100 moedas)',
- async run(sock,msg){ const id=msg.key.participant||msg.key.remoteJid; const u=rpg.get(id);
+ async run(sock,msg){ const {id,u}=rpg.resolverConta(msg,sock);
   if(!u){ await responder(sock,msg.key.remoteJid,msg,'Voce precisa criar uma conta RPG primeiro: $criarconta'); return; }
   const hoje=new Date().toDateString();
   if(u.ultimoDiario===hoje){ await responder(sock,msg.key.remoteJid,msg,'⏰ Voce ja pegou sua recompensa diaria hoje. Volta amanha!'); return; }

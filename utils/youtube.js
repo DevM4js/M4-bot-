@@ -9,21 +9,55 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { normalizarAudioWhatsapp, normalizarVideoWhatsappInfo } = require('./video');
 
-const LIMITE_AUDIO = 15 * 1024 * 1024; // 15MB
+const LIMITE_AUDIO = 25 * 1024 * 1024; // 25MB bruto (normaliza/comprime depois)
 const LIMITE_VIDEO = 30 * 1024 * 1024; // 30MB
 const TIMEOUT_AUDIO = 60000; // 60s
 const TIMEOUT_VIDEO = 90000; // 90s
 
 function urlValida(url) {
   if (!url || typeof url !== 'string') return false;
-  return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com\/(watch\?[^#]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[\w-]{4,}/i.test(url.trim());
+  return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com\/(watch\?[^#]*v=|shorts\/|live\/|embed\/|clip\/|v\/)|youtu\.be\/)[\w-]{4,}/i.test(url.trim());
 }
 
 // Baixa com o yt-dlp para um arquivo temporário e devolve o Buffer.
 // Sem yt-dlp instalado (ENOENT), com erro, arquivo vazio ou grande
 // demais: devolve null e quem chamou tenta o plano B.
-function viaYtDlp(url, formato, limite, timeoutMs) {
+const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+function argsYtDlp(formato, saida, url, extras) {
+  return ['--no-playlist', '--no-warnings', '--socket-timeout', '20',
+    '--retries', '3', '--fragment-retries', '3', '--concurrent-fragments', '4',
+    '--merge-output-format', 'mp4', '--user-agent', UA,
+    ...(extras || []), '-f', formato, '-o', saida, '--', url];
+}
+function logErroYtDlp(err) {
+  // Motivo real no terminal (sem despejar a URL): é o que separa
+  // "site bloqueou" de "yt-dlp velho/sem ffmpeg pra mesclar".
+  try {
+    const txt = String((err && (err.stderr || err.message)) || '');
+    const linha = txt.split('\n').map(l => l.trim()).filter(Boolean)
+      .find(l => /ERROR|error/.test(l)) || txt.split('\n')[0];
+    if (linha) console.log('⚠️ yt-dlp:', linha.slice(0, 200));
+  } catch (e) {}
+}
+const EXT_MIDIA = ['mp4','webm','mkv','mov','m4a','mp3','opus','ogg','wav','aac','flac'];
+function maiorArquivoMidia(dir) {
+  const arquivos = fs.readdirSync(dir)
+    .filter(a => !a.endsWith('.part') && !a.endsWith('.ytdl'))
+    .map(a => ({ nome: a, caminho: path.join(dir, a) }))
+    .filter(a => { try { return fs.statSync(a.caminho).isFile(); } catch (e) { return false; } });
+  if (!arquivos.length) return null;
+  // Maior arquivo de mídia (arquivos[0] podia ser thumb/.info.json
+  // ou o áudio separado quando a mescla falhava).
+  const midias = arquivos.filter(a => EXT_MIDIA.includes((a.nome.split('.').pop() || '').toLowerCase()));
+  const lista = (midias.length ? midias : arquivos)
+    .map(a => ({ ...a, tamanho: fs.statSync(a.caminho).size }))
+    .sort((a, b) => b.tamanho - a.tamanho);
+  return lista[0] || null;
+}
+
+function viaYtDlp(url, formato, limite, timeoutMs, extras) {
   return new Promise((resolve) => {
     let dir = null;
     const limpar = () => { try { if (dir) fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} };
@@ -31,17 +65,15 @@ function viaYtDlp(url, formato, limite, timeoutMs) {
       dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4yt-'));
     } catch (e) { return resolve(null); }
     const saida = path.join(dir, 'midia.%(ext)s');
-    const args = ['--no-playlist', '--no-warnings', '-f', formato, '-o', saida, '--', url];
     try {
-      execFile('yt-dlp', args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err) => {
+      execFile('yt-dlp', argsYtDlp(formato, saida, url, extras), { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err) => {
         try {
-          if (err) { limpar(); return resolve(null); }
-          const arquivos = fs.readdirSync(dir).filter((a) => !a.endsWith('.part'));
-          if (!arquivos.length) { limpar(); return resolve(null); }
-          const arq = path.join(dir, arquivos[0]);
-          const st = fs.statSync(arq);
+          if (err) { logErroYtDlp(err); limpar(); return resolve(null); }
+          const achado = maiorArquivoMidia(dir);
+          if (!achado) { limpar(); return resolve(null); }
+          const st = fs.statSync(achado.caminho);
           if (!st.size || st.size > limite) { limpar(); return resolve(null); }
-          const buf = fs.readFileSync(arq);
+          const buf = fs.readFileSync(achado.caminho);
           limpar();
           resolve(buf.length ? buf : null);
         } catch (e) { limpar(); resolve(null); }
@@ -146,22 +178,58 @@ async function viaYtdlCore(url, tipo, limite, timeoutMs) {
   } catch (e) { return null; }
 }
 
-async function baixarAudio(url) {
+// Áudio só sai daqui normalizado e provado (M4A/AAC, duração real).
+// Fonte entregou truncado/WebM/0:00: descarta e tenta a próxima.
+async function baixarAudioInfo(url) {
   if (!urlValida(url)) return null;
-  try {
-    const buf = await viaYtDlp(url, 'bestaudio[ext=m4a]/bestaudio', LIMITE_AUDIO, TIMEOUT_AUDIO);
-    if (buf) return buf;
-    return await viaYtdlCore(url, 'audio', LIMITE_AUDIO, TIMEOUT_AUDIO);
-  } catch (e) { return null; }
+  const tentativas = [
+    () => viaYtDlp(url, 'bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio', LIMITE_AUDIO, TIMEOUT_AUDIO),
+    // Cliente Android costuma furar o bloqueio que o web leva;
+    // se o yt-dlp for velho e recusar o argumento, cai pra próxima.
+    () => viaYtDlp(url, 'bestaudio/best', LIMITE_AUDIO, TIMEOUT_AUDIO,
+      ['--extractor-args', 'youtube:player_client=android,web']),
+    () => viaYtdlCore(url, 'audio', LIMITE_AUDIO, TIMEOUT_AUDIO),
+    () => viaYtDlp(url, 'bestaudio/best', LIMITE_AUDIO, TIMEOUT_AUDIO,
+      ['--extractor-args', 'youtube:player_client=ios,web']),
+  ];
+  for (const tentar of tentativas) {
+    try {
+      const bruto = await tentar();
+      if (!bruto) continue;
+      const pronto = await normalizarAudioWhatsapp(bruto, { timeoutMs: 90000 });
+      if (pronto) return pronto;
+      console.log('⚠️ $play: áudio baixado não validou (truncado/formato/duração), tentando outra fonte.');
+    } catch (e) {}
+  }
+  return null;
+}
+async function baixarAudio(url) {
+  const r = await baixarAudioInfo(url);
+  return r ? r.buf : null;
 }
 
-async function baixarVideo(url) {
+// Vídeo idem: H.264/yuv420p + AAC + faststart + duração provados.
+async function baixarVideoInfo(url) {
   if (!urlValida(url)) return null;
-  try {
-    const buf = await viaYtDlp(url, 'best[ext=mp4][height<=480]/best[height<=480]/best', LIMITE_VIDEO, TIMEOUT_VIDEO);
-    if (buf) return buf;
-    return await viaYtdlCore(url, 'video', LIMITE_VIDEO, TIMEOUT_VIDEO);
-  } catch (e) { return null; }
+  const tentativas = [
+    () => viaYtDlp(url, 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b', LIMITE_VIDEO, TIMEOUT_VIDEO),
+    () => viaYtdlCore(url, 'video', LIMITE_VIDEO, TIMEOUT_VIDEO),
+    () => viaYtDlp(url, 'bv*[height<=480]+ba/b[height<=480]/b', LIMITE_VIDEO, TIMEOUT_VIDEO),
+  ];
+  for (const tentar of tentativas) {
+    try {
+      const bruto = await tentar();
+      if (!bruto) continue;
+      const pronto = await normalizarVideoWhatsappInfo(bruto, 90000);
+      if (pronto) return { ...pronto, mimetype: 'video/mp4', ext: 'mp4', tipo: 'video' };
+      console.log('⚠️ vídeo do YouTube não validou (codec/duração/arquivo), tentando outra fonte.');
+    } catch (e) {}
+  }
+  return null;
+}
+async function baixarVideo(url) {
+  const r = await baixarVideoInfo(url);
+  return r ? r.buf : null;
 }
 
 // Download generico via yt-dlp (Facebook, Kwai, SoundCloud, Instagram,
@@ -173,17 +241,16 @@ function viaYtDlpInfo(url, formato, limite, timeoutMs) {
     try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4dl-')); } catch (e) { return resolve(null); }
     const saida = path.join(dir, 'midia.%(ext)s');
     try {
-      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '-f', formato, '-o', saida, '--', url],
+      execFile('yt-dlp', argsYtDlp(formato, saida, url),
         { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err) => {
           try {
-            if (err) { limpar(); return resolve(null); }
-            const arquivos = fs.readdirSync(dir).filter((a) => !a.endsWith('.part'));
-            if (!arquivos.length) { limpar(); return resolve(null); }
-            const arq = path.join(dir, arquivos[0]);
-            const st = fs.statSync(arq);
+            if (err) { logErroYtDlp(err); limpar(); return resolve(null); }
+            const achado = maiorArquivoMidia(dir);
+            if (!achado) { limpar(); return resolve(null); }
+            const st = fs.statSync(achado.caminho);
             if (!st.size || st.size > limite) { limpar(); return resolve(null); }
-            const buf = fs.readFileSync(arq);
-            const ext = (arquivos[0].split('.').pop() || '').toLowerCase();
+            const buf = fs.readFileSync(achado.caminho);
+            const ext = (achado.nome.split('.').pop() || '').toLowerCase();
             limpar();
             resolve(buf.length ? { buf, ext } : null);
           } catch (e) { limpar(); resolve(null); }
@@ -191,14 +258,107 @@ function viaYtDlpInfo(url, formato, limite, timeoutMs) {
     } catch (e) { limpar(); resolve(null); }
   });
 }
-async function baixarGenerico(url) {
-  if (!url || !/^https?:\/\//i.test(String(url).trim())) return null;
-  try {
-    const r = await viaYtDlpInfo(String(url).trim(),
-      'best[ext=mp4][height<=720]/best[height<=720]/bestaudio/best', LIMITE_VIDEO, TIMEOUT_VIDEO);
-    if (!r) return null;
-    const audio = ['mp3','m4a','opus','ogg','wav','aac','flac'].includes(r.ext);
-    return { buf: r.buf, ext: r.ext, tipo: audio ? 'audio' : 'video' };
-  } catch (e) { return null; }
+// Dados do link (título, duração, autor, capa) sem baixar a mídia:
+// é o que deixa a legenda bonita em $baixar/$instagram/etc.
+// Falhou ou demorou: null, e o download segue sem legenda rica.
+function infoMidia(url) {
+  return new Promise((resolve) => {
+    if (!url || !/^https?:\/\//i.test(String(url).trim())) return resolve(null);
+    try {
+      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--socket-timeout', '15',
+        '--skip-download', '-J', '--user-agent', UA, '--', String(url).trim()],
+        { timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+          try {
+            if (err || !stdout) return resolve(null);
+            const d = JSON.parse(stdout);
+            const e = (d.entries && d.entries[0]) || d;
+            resolve({
+              titulo: e.title || e.fulltitle || '',
+              duracao: Number(e.duration) || 0,
+              autor: e.uploader || e.channel || e.artist || '',
+              thumbnail: e.thumbnail || '',
+              site: e.extractor_key || e.extractor || '',
+            });
+          } catch (ex) { resolve(null); }
+        });
+    } catch (e) { resolve(null); }
+  });
 }
-module.exports = { baixarAudio, baixarVideo, baixarGenerico, urlValida };
+// Busca no YouTube pelo próprio yt-dlp (reserva quando o
+// yt-search falha ou volta vazio no celular).
+function buscarYoutube(consulta, limite) {
+  return new Promise((resolve) => {
+    const q = String(consulta || '').trim();
+    if (!q) return resolve([]);
+    try {
+      execFile('yt-dlp', ['--no-warnings', '--socket-timeout', '15', '--flat-playlist',
+        '-J', '--user-agent', UA, '--', 'ytsearch' + (limite || 5) + ':' + q],
+        { timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+          try {
+            if (err || !stdout) return resolve([]);
+            const d = JSON.parse(stdout);
+            const entradas = (d.entries || []).filter(e => e && (e.url || e.id));
+            resolve(entradas.map(e => ({
+              title: e.title || 'Música',
+              url: e.url && /^https?:/.test(e.url) ? e.url : 'https://www.youtube.com/watch?v=' + e.id,
+              timestamp: e.duration ? fmtDuracao(e.duration) : '',
+              duration: Number(e.duration) || 0,
+              views: e.view_count || 0,
+              author: { name: e.uploader || e.channel || '' },
+              thumbnail: e.thumbnail || (e.thumbnails && e.thumbnails[0] && e.thumbnails[0].url) || '',
+              description: e.description || '',
+            })));
+          } catch (ex) { resolve([]); }
+        });
+    } catch (e) { resolve([]); }
+  });
+}
+function fmtDuracao(seg) {
+  const s = Math.round(Number(seg) || 0);
+  if (!s) return '';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return `${h ? h + ':' : ''}${mm}:${String(r).padStart(2, '0')}`;
+}
+
+// modo: 'audio' força sair só o áudio (mesmo de link de vídeo),
+// 'video' força vídeo, sem modo sai o que o link tiver.
+async function baixarGenerico(url, opcoes = {}) {
+  if (!url || !/^https?:\/\//i.test(String(url).trim())) return null;
+  const alvo = String(url).trim();
+  const modo = opcoes.modo || '';
+  // Várias tentativas de formato: sites como Reddit/Twitch/
+  // Instagram/TikTok muitas vezes só entregam vídeo e áudio
+  // SEPARADOS — o formato antigo ('best[...]') falhava ou pegava
+  // só um pedaço, e o download "dava erro" sem baixar nada.
+  const formatos = modo === 'audio'
+    ? ['ba[ext=m4a]/ba/bestaudio/b', 'bestaudio/best', 'b']
+    : modo === 'video'
+      ? ['bv*[height<=720]+ba/b[height<=720]/b', 'b[ext=mp4]/bv*+ba/b', 'bv*[height<=480]+ba/b[height<=480]/b', 'b']
+      : ['bv*[height<=720]+ba/b[height<=720]/b', 'b[ext=mp4]/bv*+ba/b', 'bv*[height<=480]+ba/b[height<=480]/b', 'ba/b'];
+  for (const formato of formatos) {
+    try {
+      const r = await viaYtDlpInfo(alvo, formato, modo === 'audio' ? LIMITE_AUDIO : LIMITE_VIDEO, TIMEOUT_VIDEO);
+      if (!r) continue;
+      const audio = ['mp3','m4a','opus','ogg','wav','aac','flac'].includes(r.ext);
+      // Genérico também só entrega mídia validada/normalizada.
+      // WebM pode ser áudio ou vídeo: o ffprobe decide na conversão.
+      if (modo !== 'video' && (audio || modo === 'audio')) {
+        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 90000 });
+        if (pronto) return { ...pronto, tipo: 'audio' };
+        if (modo === 'audio') continue;
+      }
+      if (modo !== 'audio') {
+        const video = await normalizarVideoWhatsappInfo(r.buf, 90000);
+        if (video) return { ...video, mimetype: 'video/mp4', ext: 'mp4', tipo: 'video' };
+      }
+      if (modo !== 'video' && !audio) {
+        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 90000 });
+        if (pronto) return { ...pronto, tipo: 'audio' };
+      }
+      console.log('⚠️ download genérico baixou mas não validou, tentando outro formato.');
+    } catch (e) {}
+  }
+  return null;
+}
+module.exports = { baixarAudio, baixarAudioInfo, baixarVideo, baixarVideoInfo, baixarGenerico, infoMidia, buscarYoutube, fmtDuracao, urlValida };

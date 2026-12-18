@@ -6,7 +6,7 @@ const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const r = require('../utils/rpg');
 const missoes = require('../utils/missoes');
-module.exports = { name: 'missoes', aliases: ['missao', 'quest', 'missões'], description: 'Missões diárias do RPG: $missoes | $missoes resgatar',
+module.exports = { name: 'missoes', aliases: ['missao', 'quest'], description: 'Missões diárias do RPG: $missoes | $missoes resgatar',
  async run(sock, msg, args) {
   const jid = msg.key.remoteJid;
   const { id, u } = r.resolverConta(msg, sock);

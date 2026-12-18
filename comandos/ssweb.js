@@ -4,7 +4,7 @@ const { responder } = require('../utils/header');
 const axios=require('axios');
 const vida=require('../utils/vida');
 // thum.io (testado com 200) como principal; mshots como reserva.
-module.exports={name:'ssweb',aliases:['print','screenshot'],description:'Tira print de um site (gratis, sem chave)',
+module.exports={name:'ssweb',aliases:['print','screenshot','printsite'],description:'Tira print de um site (gratis, sem chave)',
  async run(sock,msg,args){ let url=args[0]||''; if(!url){ await responder(sock,msg.key.remoteJid,msg,'Qual site você quer ver? 📸\nUse: $ssweb google.com'); return; }
   if(!/^https?:\/\//.test(url)) url='https://'+url;
   const fontes=[

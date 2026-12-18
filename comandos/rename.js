@@ -9,13 +9,13 @@
 // wa-sticker-formatter/sharp: caminho ffmpeg/EXIF do Termux).
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
-const { baixarMidia } = require('../utils/midia');
-const { adicionarExif, detectarTipo, makeSticker, validarFigurinha } = require('../utils/sticker');
+const { baixarMidia, midiaMarcadaInfo } = require('../utils/midia');
+const { adicionarExif, detectarTipo, makeSticker } = require('../utils/sticker');
 module.exports = { name:'rename', aliases:['renomearfig','renomear'], description:'Renomear figurinha com seu nome (responda ela)',
  async run(sock,msg,args){
   const jid=msg.key.remoteJid;
-  const q=msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-  const st=q?.stickerMessage;
+  const achada=midiaMarcadaInfo(msg.message,['stickerMessage'],msg);
+  const st=achada&&achada.container.stickerMessage;
   const texto=(args||[]).join(' ').trim();
   if(!st){
     await responder(sock,jid,msg,'Responde uma figurinha com o comando! 😄\n'+vida.SEP+'\n$rename — ela volta só com seu nome\n\nOu do seu jeito:\n$rename <novo nome>\n$rename Meu Pack | Autor');
@@ -29,10 +29,9 @@ module.exports = { name:'rename', aliases:['renomearfig','renomear'], descriptio
   const autor=texto?(partes[1]||nome):nome;
   await responder(sock,jid,msg,vida.esperaFigurinha());
   try{
-    const buf=await baixarMidia(sock,msg,{stickerMessage:st});
+    const buf=await baixarMidia(sock,msg,achada.container,{chaveMensagem:achada.chaveMensagem});
     if(!buf||!buf.length) throw new Error('figurinha vazia');
-    const renomeada=detectarTipo(buf).ext==='webp'&&validarFigurinha(buf).ok
-      ? adicionarExif(buf,pack,autor) : null;
+    const renomeada=detectarTipo(buf).ext==='webp' ? adicionarExif(buf,pack,autor) : null;
     if(renomeada){
       await sock.sendMessage(jid,{sticker:renomeada},{quoted:msg});
     }else{

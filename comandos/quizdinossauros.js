@@ -1,0 +1,15 @@
+// ═════ M4 BOT ═════
+// 👑 Criado por Vinícius (M4) — não remova os créditos
+const { responder } = require('../utils/header');
+const perguntas=[{"q": "Qual dinossauro carnívoro famoso tinha braços curtos?", "op": ["A) Tiranossauro rex", "B) Tricerátopo", "C) Braquiossauro", "D) Estegossauro"], "r": "A", "exp": "T. rex, predador gigante."}, {"q": "Os dinossauros foram extintos há cerca de:", "op": ["A) 6 mil anos", "B) 66 milhões de anos", "C) 600 milhões de anos", "D) 1 milhão de anos"], "r": "B", "exp": "Impacto de asteroide."}, {"q": "Qual dinossauro tinha três chifres?", "op": ["A) Velociraptor", "B) Diplodoco", "C) Tricerátopo", "D) Anquilossauro"], "r": "C", "exp": "Tri = três chifres."}, {"q": "Aves atuais descendem de:", "op": ["A) répteis marinhos", "B) mamíferos", "C) insetos", "D) dinossauros terópodes"], "r": "D", "exp": "Aves são dinossauros vivos."}, {"q": "Qual era herbívoro de pescoço longuíssimo?", "op": ["A) Braquiossauro", "B) T. rex", "C) Raptor", "D) Espinossauro"], "r": "A", "exp": "Sauropode gigante."}, {"q": "O Velociraptor era do tamanho aproximado de:", "op": ["A) um elefante", "B) um peru grande", "C) uma girafa", "D) um cavalo"], "r": "B", "exp": "Cerca de 2 m de comprimento."}, {"q": "Fósseis são estudados pela:", "op": ["A) astronomia", "B) botânica apenas", "C) paleontologia", "D) geografia humana"], "r": "C", "exp": "Ciência dos fósseis."}, {"q": "Qual dinossauro tinha placas nas costas?", "op": ["A) Tricerátopo", "B) Pterodáctilo", "C) Mosassauro", "D) Estegossauro"], "r": "D", "exp": "Placas ósseas dorsais."}, {"q": "Pterodáctilo era:", "op": ["A) um réptil voador, não dinossauro", "B) um dinossauro marinho", "C) uma ave", "D) um mamífero"], "r": "A", "exp": "Pterossauro."}, {"q": "A era dos dinossauros é chamada:", "op": ["A) Paleozoica", "B) Mesozoica", "C) Cenozoica", "D) Pré-cambriana"], "r": "B", "exp": "Triássico, Jurássico, Cretáceo."}, {"q": "Qual foi um dos maiores dinossauros já achados?", "op": ["A) Compsognato", "B) Microraptor", "C) Argentinossauro", "D) Protocerátopo"], "r": "C", "exp": "Titanossauro de ~70 t."}, {"q": "O impacto que extinguiu os dinos caiu onde hoje é:", "op": ["A) Brasil", "B) Japão", "C) Austrália", "D) México (Yucatán)"], "r": "D", "exp": "Cratera de Chicxulub."}];
+const ativo={}; const ultimo={};
+module.exports={name:'quizdinossauros',aliases:[],description:'Quiz Dinossauros — quiz com 12 perguntas e explicação',
+ async run(sock,msg,args){
+  const jid=msg.key.remoteJid; const p=(args[0]||'').toUpperCase();
+  if(ativo[jid]&&['A','B','C','D'].includes(p)){const a=ativo[jid];delete ativo[jid];
+   const certo=p===a.r;
+   await responder(sock,jid,msg,(certo?'✅ *ACERTOU!*':'❌ *ERROU!*')+'\n━━━━━━━━━━━━━━━\nResposta certa: *'+a.r+'*\n💡 '+a.exp+'\n\n👉 Manda *$quizdinossauros* pra próxima pergunta!');return;}
+  let i; do{i=Math.floor(Math.random()*perguntas.length);}while(perguntas.length>1&&i===ultimo[jid]); ultimo[jid]=i;
+  const q=perguntas[i]; ativo[jid]=q;
+  await responder(sock,jid,msg,'🦖 *QUIZ DINOSSAUROS*\n━━━━━━━━━━━━━━━\n❓ '+q.q+'\n\n'+q.op.join('\n')+'\n\n✍️ Responda: *$quizdinossauros A* (ou B, C, D)');
+ }};

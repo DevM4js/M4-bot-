@@ -24,7 +24,7 @@ module.exports = {
   botName: saved.botName || process.env.BOT_NAME || 'M4 BOT',
   author: process.env.BOT_AUTHOR || 'Vinícius',
   nickname: process.env.BOT_NICKNAME || 'M4',
-  watermark: '© M4 BOT',
+  get watermark() { return '© ' + this.botName; },
   prefix: saved.prefix || process.env.PREFIX || '$',
   ownerNumber: limparNumero(process.env.OWNER_NUMBER),
   owners: saved.owners || [],

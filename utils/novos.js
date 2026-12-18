@@ -9,8 +9,11 @@ const vida = require('./vida');
 const { responder } = require('./header');
 const grupo = require('./grupo');
 
+const { idDoRemetente } = require('./identidade');
 function jid(msg) { return msg.key.remoteJid; }
-function remetente(msg) { return msg.key.participant || msg.key.remoteJid; }
+// Remetente resolvido (telefone/LID, nunca o JID do grupo):
+// o participant cru quebrava a conta RPG de quem criou a conta.
+function remetente(msg, sock) { return idDoRemetente(msg, sock) || msg.key.remoteJid; }
 function mencionado(msg) {
   const ctx = msg.message && msg.message.extendedTextMessage && msg.message.extendedTextMessage.contextInfo;
   return (ctx && ctx.mentionedJid && ctx.mentionedJid[0]) || null;
@@ -166,7 +169,7 @@ const TAROT = [
 ];
 async function tarot(sock, msg) {
   const hoje = hojeSaoPaulo().toISOString().slice(0, 10);
-  const carta = TAROT[hashTexto(hoje + remetente(msg)) % TAROT.length];
+  const carta = TAROT[hashTexto(hoje + remetente(msg, sock)) % TAROT.length];
   await responder(sock, jid(msg), msg, [
     '🔮 *TAROT DO DIA*', vida.SEP,
     `🃏 Sua carta: *${carta[0]}*`,
@@ -178,7 +181,7 @@ async function tarot(sock, msg) {
 
 async function sorte(sock, msg) {
   const hoje = hojeSaoPaulo().toISOString().slice(0, 10);
-  const h = hashTexto('sorte' + hoje + remetente(msg));
+  const h = hashTexto('sorte' + hoje + remetente(msg, sock));
   const numero = (h % 100) + 1;
   const cores = ['vermelho ❤️', 'azul 💙', 'verde 💚', 'amarelo 💛', 'roxo 💜', 'preto 🖤', 'branco 🤍', 'laranja 🧡'];
   const frases = [
@@ -311,7 +314,7 @@ async function embaralhar(sock, msg, args) {
 }
 
 async function avatar(sock, msg) {
-  const alvo = mencionado(msg) || remetente(msg);
+  const alvo = mencionado(msg) || remetente(msg, sock);
   await responder(sock, jid(msg), msg, vida.espera('a foto de perfil'));
   try {
     if (!sock.profilePictureUrl) throw new Error('sem profilePictureUrl');

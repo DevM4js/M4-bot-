@@ -1,11 +1,15 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Ajuda pros comandos de dono que mexem em nível/dinheiro de outra
-// pessoa ($addnivel, $adddinheiro, $tirarnivel, $tirardinheiro):
-// acha o alvo (marcação ou resposta) e o valor, e resolve os IDs
-// (LID + telefone) da pessoa pra cair na conta certa.
+// Ajuda pros comandos de dono que mexem em nível/dinheiro
+// ($darnivelrpg, $addnivel/$darnivel, $adddinheiro/$dar,
+// $tirarnivel, $tirardinheiro): acha o alvo e o valor, e resolve
+// os IDs (LID + telefone) da pessoa pra cair na conta certa.
+// Com marcação ou resposta, o alvo é a pessoa marcada/respondida
+// (igual sempre foi). SEM marcar ninguém, o alvo é quem mandou o
+// comando (o próprio dono): $darnivelrpg 50 dá 50 níveis RPG pra
+// ele mesmo, $dar 1000 credita ele mesmo, e assim por diante.
 const prem = require('./premium');
-const { normalizarJid } = require('./identidade');
+const { normalizarJid, idDoRemetente, idsDoRemetente, expandirIds, mesmoUsuario } = require('./identidade');
 
 function contexto(msg){
   const m=(msg&&msg.message)||{};
@@ -14,14 +18,44 @@ function contexto(msg){
       || (m.videoMessage&&m.videoMessage.contextInfo)
       || {};
 }
+// IDs de quem mandou o comando, expandidos LID<->telefone: os da
+// mensagem (idsDoRemetente/expandirIds) + os dos participantes do
+// grupo (idsDaPessoa), pra cair na conta certa mesmo se a conta
+// foi criada no outro formato. Vale fromMe (número do bot: o
+// remetente é o sock.user.id, nunca o chat) e PV (remoteJid é a
+// própria pessoa). Em fromMe o remoteJidAlt é do OUTRO lado do
+// chat, então ele fica fora pra não creditar a pessoa errada.
+async function idsDeQuemMandou(sock,msg){
+  const eu=idDoRemetente(msg,sock);
+  if(!eu) return {eu:null, ids:[]};
+  let base;
+  if(msg&&msg.key&&msg.key.fromMe){
+    base=[eu, normalizarJid(msg.key.participant), normalizarJid(msg.key.participantAlt)].filter(Boolean);
+  }else{
+    base=idsDoRemetente(msg,sock);
+  }
+  const ids=new Set(expandirIds(base));
+  try{
+    for(const id of await prem.idsDaPessoa(sock,msg.key.remoteJid,eu)) ids.add(id);
+  }catch(e){ /* sem metadata do grupo: valem os IDs da mensagem */ }
+  return {eu, ids:expandirIds([...ids])};
+}
 async function alvoEValor(sock,msg,args){
   const ctx=contexto(msg);
   const alvo=(ctx.mentionedJid||[])[0]||ctx.participant||null;
   const valor=parseValor(args,alvo);
-  if(!alvo) return {erro:'alvo'};
   if(!Number.isFinite(valor)||valor<=0) return {erro:'valor'};
-  const ids=await prem.idsDaPessoa(sock,msg.key.remoteJid,alvo);
-  return {alvo:normalizarJid(alvo)||alvo, ids:ids.length?ids:[alvo], valor};
+  if(alvo){
+    const ids=await prem.idsDaPessoa(sock,msg.key.remoteJid,alvo);
+    const lista=ids.length?ids:[alvo];
+    // Marcar/responder a si mesmo também é "pra você mesmo" no texto.
+    const {ids:meus}=await idsDeQuemMandou(sock,msg);
+    return {alvo:normalizarJid(alvo)||alvo, ids:lista, valor, proprio:mesmoUsuario(lista,meus)};
+  }
+  // Sem marcação nem resposta: aplica em quem mandou o comando.
+  const {eu,ids}=await idsDeQuemMandou(sock,msg);
+  if(!eu||!ids.length) return {erro:'alvo'};
+  return {alvo:eu, ids, valor, proprio:true};
 }
 // ID onde o XP da pessoa realmente mora: o que já tem XP salvo;
 // sem nenhum, o telefone; sem telefone, o primeiro ID.

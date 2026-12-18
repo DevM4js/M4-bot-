@@ -12,6 +12,11 @@
 // Mostra ate 3 sugestoes boas (60% ou mais e perto da melhor),
 // da maior pra menor: sugestao fraca ou muito atras da primeira
 // so confunde quem ja errou o comando.
+// Nome de comando sem diferenca de maiuscula/acento:
+// $Áudio, $AUDIO, $áudio e $audio sao o mesmo comando.
+function normalizarNome(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
 function distancia(a,b){
   a=String(a||''); b=String(b||'');
   if(a===b) return 0;
@@ -95,7 +100,7 @@ function ehSubsequencia(menor,maior){
 // (troca de lugar, falta ou sobra de letra) pesa muito mais que
 // "compartilha umas letras" com um comando comprido qualquer.
 function pontuacao(a,b){
-  a=String(a||'').toLowerCase(); b=String(b||'').toLowerCase();
+  a=normalizarNome(a); b=normalizarNome(b);
   if(!a.length||!b.length) return 0;
   if(a===b) return 100;
   const maior=Math.max(a.length,b.length);
@@ -129,12 +134,13 @@ function semelhanca(a,b){
 // nomes: lista de nomes/aliases registrados (ou Map nome -> comando,
 // ai nao sugere o mesmo comando duas vezes por nome e alias).
 function sugerir(digitado,nomes,limite){
-  const alvo=String(digitado||'').toLowerCase();
+  const alvo=normalizarNome(digitado);
   if(!alvo) return [];
   const entradas=nomes instanceof Map?[...nomes.entries()]:nomes.map(n=>[n,null]);
   const melhorPorComando=new Map();
   for(const [nome,cmd] of entradas){
-    const pontos=pontuacao(alvo,String(nome).toLowerCase());
+    if(cmd&&cmd.oculto) continue; // comando escondido nao aparece nem na sugestao
+    const pontos=pontuacao(alvo,normalizarNome(nome));
     const pct=Math.round(pontos);
     if(pct<60) continue;
     const chave=cmd||nome;
@@ -151,4 +157,4 @@ function sugerir(digitado,nomes,limite){
     .slice(0,limite||3)
     .map(({nome,porcentagem})=>({nome,porcentagem}));
 }
-module.exports={distancia,distanciaDamerau,jaroWinkler,pontuacao,semelhanca,sugerir};
+module.exports={normalizarNome,distancia,distanciaDamerau,jaroWinkler,pontuacao,semelhanca,sugerir};

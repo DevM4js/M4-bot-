@@ -1,0 +1,15 @@
+// ═════ M4 BOT ═════
+// 👑 Criado por Vinícius (M4) — não remova os créditos
+const { responder } = require('../utils/header');
+const perguntas=[{"q": "Quem fez o primeiro voo motorizado controlado em 1903?", "op": ["A) irmãos Wright", "B) Santos Dumont apenas em 1903", "C) Lindbergh", "D) Gagarin"], "r": "A", "exp": "Wright Flyer, 17/12/1903."}, {"q": "Santos Dumont voou o 14-Bis em:", "op": ["A) 1903, nos EUA", "B) 1906, em Paris", "C) 1920, no Brasil", "D) 1890, em Londres"], "r": "B", "exp": "23/10/1906, Paris."}, {"q": "A força que sustenta o avião no ar é:", "op": ["A) gravidade", "B) atrito", "C) sustentação das asas", "D) empuxo apenas"], "r": "C", "exp": "Asas geram sustentação."}, {"q": "O leme de direção fica em qual parte?", "op": ["A) nariz", "B) asa esquerda", "C) trem de pouso", "D) cauda"], "r": "D", "exp": "Na empenagem vertical."}, {"q": "A caixa-preta registra:", "op": ["A) dados e vozes do voo", "B) só passageiros", "C) combustível apenas", "D) clima"], "r": "A", "exp": "Gravadores de voo e voz."}, {"q": "Altitude de cruzeiro típica de jato comercial:", "op": ["A) 1 km", "B) cerca de 10 km", "C) 50 km", "D) 100 m"], "r": "B", "exp": "≈33 mil pés."}, {"q": "O que significa 'mayday'?", "op": ["A) pouso liberado", "B) decolagem", "C) pedido de socorro", "D) boa viagem"], "r": "C", "exp": "Emergência máxima."}, {"q": "Qual instrumento mostra a altitude?", "op": ["A) velocímetro de carro", "B) termômetro", "C) bússola apenas", "D) altímetro"], "r": "D", "exp": "Altímetro barométrico."}, {"q": "Avião supersônico famoso aposentado em 2003:", "op": ["A) Concorde", "B) Boeing 747", "C) Airbus A380", "D) DC-3"], "r": "A", "exp": "Concorde voava a Mach 2."}, {"q": "O trem de pouso serve para:", "op": ["A) voar mais alto", "B) decolar e pousar no solo", "C) frear no ar apenas", "D) guardar bagagem"], "r": "B", "exp": "Rodas retráteis."}, {"q": "Turbulência é causada principalmente por:", "op": ["A) falta de combustível", "B) piloto", "C) correntes de ar irregulares", "D) passageiros"], "r": "C", "exp": "Ar instável."}, {"q": "A maior aeronave de passageiros já feita:", "op": ["A) Boeing 737", "B) Concorde", "C) Cessna", "D) Airbus A380"], "r": "D", "exp": "A380, dois andares inteiros."}];
+const ativo={}; const ultimo={};
+module.exports={name:'quizaviacao',aliases:[],description:'Quiz Aviação — quiz com 12 perguntas e explicação',
+ async run(sock,msg,args){
+  const jid=msg.key.remoteJid; const p=(args[0]||'').toUpperCase();
+  if(ativo[jid]&&['A','B','C','D'].includes(p)){const a=ativo[jid];delete ativo[jid];
+   const certo=p===a.r;
+   await responder(sock,jid,msg,(certo?'✅ *ACERTOU!*':'❌ *ERROU!*')+'\n━━━━━━━━━━━━━━━\nResposta certa: *'+a.r+'*\n💡 '+a.exp+'\n\n👉 Manda *$quizaviacao* pra próxima pergunta!');return;}
+  let i; do{i=Math.floor(Math.random()*perguntas.length);}while(perguntas.length>1&&i===ultimo[jid]); ultimo[jid]=i;
+  const q=perguntas[i]; ativo[jid]=q;
+  await responder(sock,jid,msg,'✈️ *QUIZ AVIAÇÃO*\n━━━━━━━━━━━━━━━\n❓ '+q.q+'\n\n'+q.op.join('\n')+'\n\n✍️ Responda: *$quizaviacao A* (ou B, C, D)');
+ }};

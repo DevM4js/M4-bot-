@@ -8,4 +8,4 @@ const frases=['{{eu}} fez anal em {{alvo}} com calma, sem pressa... 😏🔥', '
 module.exports={name:'anal',aliases:[],description:'+18 Interacao adulta entre maiores de 18 anos, com consentimento (GIF)',
  async run(sock,msg,args){ if (await travaVip18(sock, msg, 'anal')) return; const alvoInfo=await resolverAlvo(sock,msg,args); const alvo=alvoInfo.texto; if(!alvoInfo.temAlvo){ await responder(sock,msg.key.remoteJid,msg,'🔞 *+18 — so para maiores de 18 anos, com consentimento.*\n\nUse: $anal @pessoa'); return; }
   const texto=frases[Math.floor(Math.random()*frases.length)].replaceAll('{{alvo}}',alvo).replaceAll('{{eu}}',msg.pushName||'Voce');
-  await enviarGif18(sock,msg,'anal',texto,'waifu',alvoInfo.mentions); } };
+  await enviarGif18(sock,msg,'anal',texto,null,alvoInfo.mentions); } };

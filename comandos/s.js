@@ -1,29 +1,26 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// $s: foto, video ou GIF (direto ou respondendo) vira figurinha.
-// Video/GIF vira figurinha animada de ate 10 segundos.
+// $s: foto, vídeo, GIF, documento de mídia ou figurinha (direto
+// na legenda ou respondendo) vira figurinha 512x512 com bio.
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const { makeSticker } = require('../utils/sticker');
-const { baixarMidia } = require('../utils/midia');
+const { baixarMidia, midiaMarcadaInfo } = require('../utils/midia');
 module.exports = { name:'s', aliases:['fig','figurinha','sticker'], description:'Foto/video/GIF vira figurinha (video ate 10s, bio: quem gerou + M4 BOT)',
  async run(sock,msg){
   const jid=msg.key.remoteJid;
-  const q=msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-  const direto=msg.message?.imageMessage?{imageMessage:msg.message.imageMessage}
-    :msg.message?.videoMessage?{videoMessage:msg.message.videoMessage}:null;
-  const citado=q?.imageMessage?{imageMessage:q.imageMessage}
-    :q?.videoMessage?{videoMessage:q.videoMessage}:null;
-  const media=direto||citado;
-  if(!media){
+  const achada=midiaMarcadaInfo(msg.message,['imageMessage','videoMessage','stickerMessage','documentMessage'],msg);
+  if(!achada){
     await responder(sock,jid,msg,'Manda uma foto, vídeo ou GIF pra eu transformar! 😄\n'+vida.SEP+'\nResponde a mídia com $s, ou manda ela com a legenda $s\nVídeo vira figurinha animada de até 10 segundos 🎬');
     return;
   }
-  // Avisa ANTES do trabalho pesado (download + conversao): bot com vida.
   await responder(sock,jid,msg,vida.esperaFigurinha());
   try{
-    const buf=await baixarMidia(sock,msg,media);
-    if(!buf||!buf.length) throw new Error('midia vazia');
-    await makeSticker(sock,jid,buf,msg);
-  }catch(e){ await responder(sock,jid,msg,vida.erro('criar a figurinha. Tenta de novo com outra foto ou vídeo curtinho.')); }
+    const buf=await baixarMidia(sock,msg,achada.container,{chaveMensagem:achada.chaveMensagem});
+    const ok=await makeSticker(sock,jid,buf,msg);
+    if(!ok) console.log('⚠️ $s: mídia baixou mas não converteu ('+buf.length+' bytes).');
+  }catch(e){
+    console.log('❌ $s: '+(e&&e.message||e));
+    await responder(sock,jid,msg,vida.erro('baixar essa mídia pra fazer a figurinha. Manda a foto/vídeo de novo e responde com $s.'));
+  }
  } };

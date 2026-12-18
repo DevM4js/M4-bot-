@@ -21,6 +21,9 @@ let qrcode=null; try{ qrcode=require('qrcode-terminal'); }catch(e){ console.log(
 const pino=require('pino');
 const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion,makeCacheableSignalKeyStore}=require('baileys');
 const config=require('./config');
+const {aplicarNomeEmConteudo}=require('./utils/header');
+const {comRitmo}=require('./utils/ritmo');
+const terminal=require('./utils/terminal');
 // Aceita numero com poucos digitos: se vier so DDD + numero (10 ou 11
 // digitos), completa com o DDI do Brasil (55). Ex: 4199999999 vira
 // 55xxxxxxxxxxx. Se ja tiver DDI (12 a 15 digitos), usa como esta.
@@ -29,7 +32,11 @@ function completarNumero(num){
   if(num.length===10||num.length===11) return '55'+num;
   return num;
 }
-function load(dir){ const m=new Map(); const walk=(d)=>{ for(const f of fs.readdirSync(d,{withFileTypes:true})){ const p=path.join(d,f.name); if(f.isDirectory()) walk(p); else if(f.name.endsWith('.js')){ try{ const c=require(p); if(c&&c.name) m.set(c.name,c); if(c&&c.aliases) for(const a of c.aliases) m.set(a,c); }catch(e){ console.log('⚠️ Comando com erro, pulando:', f.name, '-', e.message); } } } }; walk(dir); return m; }
+// Comando sem diferenca de maiuscula/acento: $Áudio = $AUDIO = $audio.
+// Os nomes/aliases sao registrados normalizados e o nome digitado
+// tambem, entao a procura e a sugestao de parecido batem sempre.
+const {normalizarNome}=require('./utils/sugestao');
+function load(dir){ const m=new Map(); const walk=(d)=>{ for(const f of fs.readdirSync(d,{withFileTypes:true})){ const p=path.join(d,f.name); if(f.isDirectory()) walk(p); else if(f.name.endsWith('.js')){ try{ const c=require(p); if(c&&c.name) m.set(normalizarNome(c.name),c); if(c&&c.aliases) for(const a of c.aliases) m.set(normalizarNome(a),c); }catch(e){ terminal.logAviso('Comando com erro, pulando: '+f.name+' - '+e.message); } } } }; walk(dir); return m; }
 const commands=load(path.join(__dirname,'comandos'));
 // Cooldown da resposta inteligente (20s por usuario, so em memoria).
 const iaCooldown=new Map();
@@ -38,8 +45,32 @@ const soadmAviso=new Map();
 let escolhaFeita=false, usePairingGlobal=null, botNumberGlobal='';
 let versaoWA=null;
 async function getVersaoWA(){ if(versaoWA) return versaoWA; const {version}=await fetchLatestBaileysVersion(); versaoWA=version; return version; }
-console.log(`🤖 ${config.botName} | 👑 Autor: ${config.author}`);
-console.log(`Comandos carregados: ${commands.size} | Prefixo: ${config.prefix}`);
+let versaoBot=''; try{ versaoBot=require('./package.json').version; }catch(e){}
+let totalComandos=0; try{ totalComandos=fs.readdirSync(path.join(__dirname,'comandos')).filter(f=>f.endsWith('.js')).length; }catch(e){}
+terminal.banner({botName:config.botName,author:config.author,nickname:config.nickname,versao:versaoBot,comandos:totalComandos,prefixo:config.prefix});
+// Cache do nome do grupo pro log do terminal (nao chama toda hora).
+const nomesGrupos=new Map();
+function registrarLogMensagem(sock,msg,jid,body,prefix){
+  try{
+    const ehGrupo=jid.endsWith('@g.us');
+    const texto=(body||'').trim() || '[midia]';
+    const mostrar=(grupo)=>terminal.logMensagem({
+      comando:!!(prefix&&texto.startsWith(prefix)),
+      nome:msg.pushName||(msg.key.fromMe?'Dono (proprio numero)':'alguem'),
+      grupo:ehGrupo?(grupo||'grupo'):null,
+      texto,
+      quando:msg.messageTimestamp?Number(msg.messageTimestamp)*1000:undefined,
+    });
+    if(!ehGrupo){ mostrar(null); return; }
+    const cache=nomesGrupos.get(jid);
+    if(cache && Date.now()-cache.at<300000){ mostrar(cache.subject); return; }
+    sock.groupMetadata(jid).then(meta=>{
+      const subject=(meta&&meta.subject)||'grupo';
+      nomesGrupos.set(jid,{subject,at:Date.now()});
+      mostrar(subject);
+    }).catch(()=>mostrar('grupo'));
+  }catch(e){}
+}
 // Aviso claro se faltar ffmpeg/yt-dlp: sem eles, figurinha e
 // download de musica/video falham. Nao trava o bot, so avisa com o
 // comando exato de instalacao no Termux.
@@ -54,8 +85,8 @@ console.log(`Comandos carregados: ${commands.size} | Prefixo: ${config.prefix}`)
     res(!e);
   }));
   const [temFfmpeg,temYtdlp]=await Promise.all([checar('ffmpeg',['-version']),checar('yt-dlp',['--version'])]);
-  if(!temFfmpeg) console.log('\n⚠️ ffmpeg NAO encontrado: figurinha e conversao de video nao vao funcionar.\n   No Termux, instala com: pkg install ffmpeg -y\n');
-  if(!temYtdlp) console.log('\n⚠️ yt-dlp NAO encontrado: $play/$baixar podem falhar ou ficar lentos.\n   No Termux, instala com: pkg install yt-dlp -y\n');
+  if(!temFfmpeg) terminal.logAviso('ffmpeg NAO encontrado: figurinha e conversao de video nao vao funcionar. No Termux: pkg install ffmpeg -y');
+  if(!temYtdlp) terminal.logAviso('yt-dlp NAO encontrado: $play/$baixar podem falhar ou ficar lentos. No Termux: pkg install yt-dlp -y');
 })().catch(()=>{});
 
 // Reconexao estilo M4 BOT: guarda contra reconexao duplicada, maximo 10
@@ -66,41 +97,76 @@ const MAX_RECONNECT_ATTEMPTS=10, RECONNECT_DELAY_BASE=5000;
 async function start(){
   const {state,saveCreds,signalRepository}=await useMultiFileAuthState(config.sessionFolder, makeCacheableSignalKeyStore);
   const version=await getVersaoWA();
-  console.log(`📱 Usando versao do WhatsApp: ${version.join('.')}`);
+  terminal.logConexao('conectando','WhatsApp '+version.join('.')+' | '+config.botName);
   // Menu no terminal, igual aos outros bots:
   // 1: QR Code
   // 2: Codigo de pareamento
   let usePairing = escolhaFeita ? usePairingGlobal : config.usePairing;
   let botNumber = escolhaFeita ? botNumberGlobal : (config.botNumber||'').replace(/[^0-9]/g,'');
-  if(!state.creds.registered && !escolhaFeita){
+  // PRIMEIRA VEZ / .env NAO CONFIGURADO: guia em PT-BR passo a passo,
+  // sem precisar perguntar pra ninguem nem editar arquivo na mao.
+  // Pede o numero do DONO, depois o numero do BOT, grava os dois no
+  // .env local sozinho (cria o .env se nao existir) e ja segue pro
+  // codigo de pareamento. Nas proximas vezes nao pergunta nada.
+  const faltaDono = !config.ownerNumber;
+  const faltaBot = !state.creds.registered && !botNumber;
+  if(!escolhaFeita && (!state.creds.registered || faltaDono)){
     const rl=require('readline').createInterface({input:process.stdin,output:process.stdout});
     const perguntar=(q)=>new Promise((res)=>rl.question(q,(a)=>res((a||'').trim())));
-    console.log('\n🤖 '+config.botName+' | 👑 Autor: '+config.author);
-    console.log('Como voce quer conectar?');
-    console.log('1: QR Code');
-    console.log('2: Codigo de pareamento');
-    const escolha=await perguntar('Digite 1 ou 2: ');
-    if(escolha==='1'){ if(!qrcode){ console.log('\n⚠️ QR Code indisponivel porque falta o qrcode-terminal.'); console.log('Vou usar codigo de pareamento. Para arrumar depois: npm install qrcode-terminal'); usePairing=true; } else usePairing=false; }
-    else { usePairing=true; }
-    if(usePairing && !botNumber){
-      // Qualquer numero de WhatsApp serve para o bot, nao precisa ser o numero do dono.
-      // Aceita ate numero curto: so com DDD (ex: 4199999999) ou so o numero (ex: 99999999).
-      botNumber=(await perguntar('\n📱 Digite o numero do BOT (qualquer numero de WhatsApp, ex: 4199999999 ou 55xxxxxxxxxxx): ')).replace(/[^0-9]/g,'');
-      if(botNumber.length===8||botNumber.length===9){
-        const ddd=(await perguntar('Qual o DDD desse numero? (ex: 41): ')).replace(/[^0-9]/g,'');
-        if(ddd) botNumber='55'+ddd+botNumber;
+    // Aceita numero curto: so DDD+numero completa o 55; so o numero
+    // local, pergunta o DDD. Repete ate vir um numero valido.
+    const pedirNumero=async(rotulo)=>{
+      for(;;){
+        let n=(await perguntar(rotulo)).replace(/[^0-9]/g,'');
+        if(n.length===8||n.length===9){
+          const ddd=(await perguntar('   Qual o DDD desse numero? (ex: 41): ')).replace(/[^0-9]/g,'');
+          if(ddd) n='55'+ddd+n;
+        }
+        n=completarNumero(n);
+        if(/^\d{12,15}$/.test(n)) return n;
+        console.log('   ⚠️ Numero nao entendi. Digite so os numeros, com DDD. Ex: 4199999999');
       }
-      botNumber=completarNumero(botNumber);
-      // Salva no .env para nao precisar digitar de novo na proxima vez
+    };
+    const gravarEnv=(chave,valor)=>{
       try{
         const envPath=path.join(__dirname,'.env');
-        if(fs.existsSync(envPath)){
-          let env=fs.readFileSync(envPath,'utf-8');
-          if(/BOT_NUMBER=/.test(env)) env=env.replace(/BOT_NUMBER=.*/, 'BOT_NUMBER='+botNumber);
-          else env+='\nBOT_NUMBER='+botNumber+'\n';
-          fs.writeFileSync(envPath, env);
-        }
-      }catch(e){}
+        let env=fs.existsSync(envPath)?fs.readFileSync(envPath,'utf-8'):'';
+        if(new RegExp('^'+chave+'=','m').test(env)) env=env.replace(new RegExp('^'+chave+'=.*','m'),chave+'='+valor);
+        else env+=(env&&!env.endsWith('\n')?'\n':'')+chave+'='+valor+'\n';
+        fs.writeFileSync(envPath,env);
+        return true;
+      }catch(e){ console.log('   ⚠️ Nao consegui gravar no .env:',e.message); return false; }
+    };
+    if(faltaDono||faltaBot){
+      terminal.caixa('👋 PRIMEIRA VEZ — CONEXAO GUIADA',[
+        'Vou te guiar, e rapidinho. Sao so 2 numeros.',
+        'Eles ficam salvos so no seu aparelho (.env),',
+        'nunca vao pro codigo nem pro GitHub.',
+      ],'magenta');
+    }
+    if(faltaDono){
+      terminal.logSistema('PASSO 1 de 2 — Seu numero (o DONO do bot)');
+      console.log('   E o seu WhatsApp pessoal. E ele que usa os comandos de dono.');
+      const dono=await pedirNumero('   Digite o numero do DONO (ex: 4199999999): ');
+      config.ownerNumber=dono;
+      if(gravarEnv('OWNER_NUMBER',dono)) console.log('   ✅ Numero do dono salvo!\n');
+    }
+    if(!state.creds.registered){
+      terminal.logSistema('PASSO 2 de 2 — Numero do BOT');
+      console.log('   E o WhatsApp que vai virar o bot. Pode ser o seu mesmo');
+      console.log('   ou outro numero. Qualquer numero de WhatsApp serve.');
+      if(!botNumber) botNumber=await pedirNumero('   Digite o numero do BOT (ex: 4199999999): ');
+      else botNumber=completarNumero(botNumber);
+      config.botNumber=botNumber;
+      if(gravarEnv('BOT_NUMBER',botNumber)) console.log('   ✅ Numero do bot salvo!\n');
+      terminal.caixa('🔌 COMO CONECTAR',[
+        '1: QR Code (precisa de outro aparelho pra escanear)',
+        '2: Codigo de pareamento (recomendado, so apertar Enter)',
+      ],'ciano');
+      const escolha=await perguntar('Digite 1 ou 2 (Enter = 2): ');
+      if(escolha==='1'){ if(!qrcode){ console.log('\n⚠️ QR Code indisponivel porque falta o qrcode-terminal.'); console.log('Vou usar codigo de pareamento. Para arrumar depois: npm install qrcode-terminal'); usePairing=true; } else usePairing=false; }
+      else { usePairing=true; }
+      if(usePairing) terminal.logSistema('Ja ja aparece o CODIGO DE PAREAMENTO aqui embaixo.');
     }
     rl.close();
     escolhaFeita=true; usePairingGlobal=usePairing; botNumberGlobal=botNumber;
@@ -123,12 +189,15 @@ async function start(){
   // com um comando digitado pelo dono no teste do proprio numero.
   const selfSentIds=new Set();
   const _sendMessage=sock.sendMessage.bind(sock);
-  sock.sendMessage=async(...a)=>{ const r=await _sendMessage(...a); const id=r&&r.key&&r.key.id; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; };
+  // Ritmo humano anti-ban (utils/ritmo.js): pequeno atraso aleatório
+  // e presença de digitando antes de cada envio, fila por chat e
+  // nada de rajada idêntica — sem mudar nenhum comando.
+  sock.sendMessage=async(...a)=>comRitmo(sock,a[0],a[1],async()=>{ try{ aplicarNomeEmConteudo(a[1]); }catch(e){} const r=await _sendMessage(...a); const id=r&&r.key&&r.key.id; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; });
   // O menu clicavel vai por relayMessage: rastreia o ID tambem, pelo
   // mesmo motivo (resposta do bot nao pode virar comando nem loop).
   if(typeof sock.relayMessage==='function'){
     const _relayMessage=sock.relayMessage.bind(sock);
-    sock.relayMessage=async(jid,content,opts)=>{ const r=await _relayMessage(jid,content,opts); const id=opts&&opts.messageId; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; };
+    sock.relayMessage=async(jid,content,opts)=>comRitmo(sock,jid,content,async()=>{ try{ aplicarNomeEmConteudo(content); }catch(e){} const r=await _relayMessage(jid,content,opts); const id=opts&&opts.messageId; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; });
   }
   // Bem-vindo e saida automaticos, com foto e texto editavel pelo ADM
   sock.ev.on('group-participants.update', async (u)=>{
@@ -172,25 +241,25 @@ async function start(){
       (async()=>{
         if(!botNumber){ console.log('⚠️ Numero do bot nao informado.'); codigoPedido=false; return; }
         if(!/^\d{10,15}$/.test(botNumber)){ console.log('⚠️ Numero invalido: +'+botNumber+'. Digite com DDD + numero (ex: 4199999999) ou com DDI + DDD + numero (ex: 55xxxxxxxxxxx). Arrume o .env e rode npm start de novo.'); process.exit(1); }
-        console.log('📱 Pareamento para o numero: +'+botNumber+' ('+botNumber.length+' digitos)');
-        console.log('⚠️ O codigo so funciona no WhatsApp DESSE numero. Qualquer numero de WhatsApp serve, nao precisa ser o numero do dono. Se voce colocar no WhatsApp de outro numero, vai dar "Nao foi possivel conectar".');
+        terminal.logSistema('Pareamento para o numero do bot ('+terminal.mascararNumero(botNumber)+')');
+        terminal.logAviso('O codigo so funciona no WhatsApp DESSE numero. Em outro numero da "Nao foi possivel conectar".');
         try{
           const raw=await sock.requestPairingCode(botNumber);
           const code=(raw||'').match(/.{1,4}/g)?.join('-')||raw;
-          console.log('\n🔑 CODIGO DE PAREAMENTO: '+code+'\nWhatsApp do numero +'+botNumber+' > Aparelhos conectados > Conectar com numero de telefone\nDigite esse codigo AGORA, ele expira rapido. Nao espere aparecer outro codigo.\n');
+          terminal.caixaPareamento(code,botNumber);
         }catch(e){
           codigoPedido=false; // tenta de novo quando o `qr` voltar
-          console.log('Erro no pareamento: '+e.message);
-          console.log('O bot vai tentar de novo sozinho quando o WhatsApp responder.');
+          terminal.logErro('Pareamento: '+e.message);
+          terminal.logSistema('Vou tentar de novo sozinho quando o WhatsApp responder.');
         }
       })();
     }
-    if(connection==='open'){ reconnectAttempts=0; forbidden403Attempts=0; console.log(`✅ ${config.botName} conectado! Digite ${config.prefix}menu`); }
+    if(connection==='open'){ reconnectAttempts=0; forbidden403Attempts=0; terminal.caixaConectado(config.botName,config.prefix); try{ require('./utils/role').iniciarLembretes(sock); }catch(e){} try{ require('./utils/namoro').iniciar(sock); }catch(e){} }
     if(connection==='close'){
       const { Boom } = require('@hapi/boom');
       const reason=new Boom(lastDisconnect?.error)?.output?.statusCode;
       const nomes={ [DisconnectReason.loggedOut]:'Deslogado do WhatsApp', 401:'Sessao expirada', 403:'Acesso proibido (Forbidden)', [DisconnectReason.connectionClosed]:'Conexao fechada', [DisconnectReason.connectionLost]:'Conexao perdida', [DisconnectReason.connectionReplaced]:'Conexao substituida', [DisconnectReason.timedOut]:'Tempo de conexao esgotado (408)', [DisconnectReason.badSession]:'Sessao invalida', [DisconnectReason.restartRequired]:'Reinicio necessario' };
-      console.log(`❌ Conexao fechada. Codigo: ${reason} | Motivo: ${nomes[reason]||'Motivo desconhecido'}`);
+      terminal.logConexao('fechado','Codigo: '+reason+' | '+(nomes[reason]||'Motivo desconhecido'));
       if(reason===403){
         forbidden403Attempts++;
         console.log(`⚠️ Erro 403. Tentativa ${forbidden403Attempts}/3`);
@@ -209,7 +278,7 @@ async function start(){
       if(reason===DisconnectReason.timedOut) delay=3000;
       else if(reason===DisconnectReason.connectionLost) delay=2000;
       else if(reason===DisconnectReason.loggedOut||reason===DisconnectReason.badSession) delay=10000;
-      console.log(`🔄 Tentando reconectar em ${delay/1000}s... (nao feche o terminal)`);
+      terminal.logConexao('reconectando','em '+(delay/1000)+'s... (nao feche o terminal)');
       if(reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer=setTimeout(()=>startNazu(),delay);
     }
@@ -223,7 +292,7 @@ async function start(){
       // NUNCA derruba nem trava o bot. Registra claro no terminal
       // e avisa quem mandou, se der.
       const msgErro=payload&&payload.messages&&payload.messages[0];
-      console.log('❌ Erro ao tratar mensagem:', e&&e.message?e.message:e);
+      terminal.logErro('Ao tratar mensagem: '+(e&&e.message?e.message:e));
       try{
         const jidErro=msgErro&&msgErro.key&&msgErro.key.remoteJid;
         if(jidErro) await sock.sendMessage(jidErro,{text:'Opa, deu ruim aqui do meu lado 😅 Tenta de novo daqui a pouquinho.'},{quoted:msgErro});
@@ -247,12 +316,50 @@ async function start(){
       const menuInterativo=require('./utils/menuInterativo');
       const clique=menuInterativo.extrairClique(msg);
       if(clique && menuInterativo.ehMenuClicavel(clique)) body=prefix+clique;
+      // Botões do futebol (pênalti PVP): o clique vira a escolha na
+      // mesma tela do jogo. A mensagem do clique é apagada do grupo
+      // (se o bot for ADM) pra não poluir com a escolha da pessoa.
+      const botoesFutebol={'fut_pen_esquerda':'penaltipvp esquerda','fut_pen_meio':'penaltipvp meio',
+        'fut_pen_direita':'penaltipvp direita','fut_pen_revanche':'penaltipvp',
+        'fut_pen_aceitar':'penaltipvp aceitar','fut_pen_recusar':'penaltipvp recusar','fut_pen_direto':'penaltipvp direto',
+        'fut_jogo_aceitar':'jogar aceitar','fut_jogo_recusar':'jogar recusar'};
+      if(clique && clique.startsWith('fut_pen_jog_')) botoesFutebol[clique]='penaltipvp jogador '+clique.slice('fut_pen_jog_'.length);
+      if(clique && botoesFutebol[clique]){
+        body=prefix+botoesFutebol[clique];
+        if(jid.endsWith('@g.us')){ try{ await sock.sendMessage(jid,{delete:msg.key}); }catch(e){} }
+      }
+      // Botões do cassino (sessão): GIRAR DE NOVO continua a sessão
+      // no mesmo valor; clique apagado do grupo pra não poluir.
+      const botoesCassino={'cassino_girar':'cassino girar','cassino_parar':'cassino parar'};
+      if(clique && botoesCassino[clique]){
+        body=prefix+botoesCassino[clique];
+        if(jid.endsWith('@g.us')){ try{ await sock.sendMessage(jid,{delete:msg.key}); }catch(e){} }
+      }
     }catch(e){}
+    // Log bonito no terminal: comando/mensagem com nome, grupo,
+    // data e hora. Resposta do proprio bot nao entra no log.
+    if(!(msg.key.fromMe && selfSentIds.has(msg.key.id))) registrarLogMensagem(sock,msg,jid,body,prefix);
     // Proprio numero do bot usando o bot: o bot ignora mensagens fromMe,
     // MENOS comando digitado pelo dono no proprio numero (com prefixo e
     // ID fora dos sentIds, pra resposta do bot nao dar loop). Vale em
     // qualquer chat: grupo, PV ou conversa consigo mesmo.
-    if(msg.key.fromMe && !require('./utils/selftest').isSelfTest(msg, body, prefix, config.ownerNumber, config.botNumber||botNumber, selfSentIds)) return;
+    if(msg.key.fromMe && !require('./utils/selftest').isSelfTest(msg, body, prefix, config.ownerNumber, config.botNumber||botNumber, selfSentIds)){
+      // Mensagem digitada pelo dono no proprio numero do bot (sem
+      // prefixo) nao vira comando, mas TEM que encerrar o AFK dele:
+      // antes retornava aqui e o AFK ficava travado pra sempre.
+      // Eco/resposta do bot nao conta (sentIds + travas do utils/afk).
+      try{
+        const afkUtil=require('./utils/afk');
+        afkUtil.registrarIdentidade(msg,sock);
+        const idsDono=[config.ownerNumber,config.botNumber||botNumber].filter(Boolean).map(n=>String(n).replace(/[^0-9]/g,'')+'@s.whatsapp.net');
+        const voltou=afkUtil.registrarVolta(msg,sock,{sentIds:selfSentIds,idsExtras:idsDono});
+        if(voltou){
+          const idVolta=voltou.jid;
+          await sock.sendMessage(jid,{text:afkUtil.painelVoltou(voltou,idVolta),mentions:[idVolta]},{quoted:msg});
+        }
+      }catch(e){ console.log('Erro AFK fromMe:',e.message); }
+      return;
+    }
     // Msg propria no grupo nao traz participant: o autor e o proprio bot.
     if(msg.key.fromMe && jid.endsWith('@g.us') && !msg.key.participant) msg.key.participant=require('./utils/identidade').normalizarJid(sock.user?.id)||((config.botNumber||botNumber)?(config.botNumber||botNumber)+'@s.whatsapp.net':undefined);
     // XP por mensagem: cada mensagem da XP e sobe de nivel (Bronze ate Desafiante).
@@ -280,8 +387,8 @@ async function start(){
     // numero: nao sofre moderacao, bloqueio nem aluguel.
     const ehGrupo=jid.endsWith('@g.us');
     const ehComando=body.startsWith(prefix);
-    const nomeCmd=ehComando?(body.slice(prefix.length).trim().split(/\s+/)[0]||'').toLowerCase():'';
-    const semPrefixo=body.trim().toLowerCase();
+    const nomeCmd=ehComando?normalizarNome(body.slice(prefix.length).trim().split(/\s+/)[0]||''):'';
+    const semPrefixo=normalizarNome(body.trim());
     const ehPalavraPrefixo=['prefixo','prefix','qual o prefixo','qual e o prefixo','qual é o prefixo'].includes(semPrefixo);
     // Contadores do $perfil/$rankativo: mensagens, comandos e
     // figurinhas por pessoa/grupo (figurinha normal, com som ou
@@ -303,10 +410,20 @@ async function start(){
       catch(e){ console.log('Erro mute:',e.message); }
     }
     if(ehGrupo && !msg.key.fromMe && !ehDono){
+      // Anti-payment: flood de pagamento invisível (marca geral
+      // escondido, ADM não vê nem apaga na mão). O bot enxerga o
+      // tipo cru da mensagem, apaga e bane quem mandou. Vem
+      // ligado por padrão; $antipayment off desliga no grupo.
+      try{ if(await require('./utils/antipayment').processar(sock,msg)) return; }
+      catch(e){ console.log('Erro anti-payment:',e.message); }
       // Anti-link: vale para qualquer mensagem em grupo. Se agiu
       // (apagou/removeu/avisou), a mensagem nao vira comando.
       try{ if(await require('./utils/antilink').processar(sock,msg,body)) return; }
       catch(e){ console.log('Erro anti-link:',e.message); }
+      // Anti-midia ($antifigurinha/$antiaudio/$antifoto/$antivideo)
+      // e anti-palavra: apaga a mensagem de quem nao e ADM e avisa.
+      try{ if(await require('./utils/antimidia').processar(sock,msg,body)) return; }
+      catch(e){ console.log('Erro anti-midia:',e.message); }
       // Anti-flood: conta a mensagem; quem flooda e avisado uma vez
       // e fica com os comandos travados por 60 segundos.
       try{
@@ -339,9 +456,11 @@ async function start(){
     if(!msg.key.fromMe || ehDono){
       try{
         const afkUtil=require('./utils/afk');
+        afkUtil.registrarIdentidade(msg,sock);
         const ehCmdAfk=ehComando && (nomeCmd==='afk' || nomeCmd==='ausente');
         if(!ehCmdAfk){
-          const voltou=afkUtil.registrarVolta(msg,sock,{sentIds:selfSentIds});
+          const idsDono=ehDono?[config.ownerNumber,config.botNumber||botNumber].filter(Boolean).map(n=>String(n).replace(/[^0-9]/g,'')+'@s.whatsapp.net'):[];
+          const voltou=afkUtil.registrarVolta(msg,sock,{sentIds:selfSentIds,idsExtras:idsDono});
           if(voltou){
             const idVolta=require('./utils/identidade').idDoRemetente(msg,sock)||voltou.jid;
             await sock.sendMessage(jid,{text:afkUtil.painelVoltou(voltou,idVolta),mentions:[idVolta]},{quoted:msg});
@@ -354,6 +473,21 @@ async function start(){
         }
       }catch(e){ console.log('Erro AFK:',e.message); }
     }
+    // Eleicao (modelo antigo): mensagem so com o numero do
+    // candidato no grupo conta como voto. Antes do aluguel, pra
+    // voto nunca ser barrado em silencio.
+    if(!ehComando && !msg.key.fromMe){
+      try{ if(await require('./utils/eleicao').processarVotoNumero(sock,msg,body)) return; }
+      catch(e){ console.log('Erro voto eleicao:',e.message); }
+    }
+    // Desafio de pênalti PVP: o desafiado responde "sim"/"não" sem
+    // prefixo. Antes do aluguel, senao em grupo sem aluguel o
+    // aceite era barrado em silencio e o jogo nunca comecava.
+    if(!ehComando && !msg.key.fromMe){
+      try{ const fut=require('./utils/futebol');
+        if(fut.temPenaltiAtivo(jid) && await fut.processarRespostaFutebol(sock,msg,body)) return;
+      }catch(e){ console.log('Erro penalti aceite:',e.message); }
+    }
     // Aluguel: grupo sem aluguel ativo nao executa comando; responde
     // o aviso curto uma vez por comando. Excecoes: dono e $aluguel.
     // PV nao tem aluguel. Moderacao acima continua valendo.
@@ -361,7 +495,7 @@ async function start(){
       try{
         const aluguel=require('./utils/aluguel');
         if(aluguel.sistemaLigado() && !aluguel.ativo(jid)){
-          if(ehComando && nomeCmd!=='aluguel'){
+          if(ehComando && nomeCmd!=='aluguel' && !(nomeCmd==='penaltipvp' && require('./utils/futebol').temPenaltiAtivo(jid))){
             await sock.sendMessage(jid,{text:aluguel.avisoSemAluguel()},{quoted:msg});
             return;
           }
@@ -373,9 +507,23 @@ async function start(){
         }
       }catch(e){ console.log('Erro aluguel:',e.message); }
     }
+    // Pedido de namoro/casamento ($namorar/$casar): a pessoa que
+    // recebeu responde so "sim" ou "nao", SEM prefixo. So quem
+    // recebeu pode responder (outra pessoa falando sim/nao nao
+    // buga nada); pedido expira em 5 minutos com aviso. Vem depois
+    // do aluguel (grupo sem aluguel nem cria pedido) e antes da
+    // conversa automatica, pra resposta nao virar pergunta pra IA.
+    if(!ehComando && !msg.key.fromMe){
+      try{ if(await require('./utils/namoro').processarResposta(sock,msg,body)) return; }
+      catch(e){ console.log('Erro namoro:',e.message); }
+      // Desafio de pênalti PVP: desafiado responde "sim"/"não" sem
+      // prefixo, igual ao namoro (só quem foi desafiado).
+      try{ if(await require('./utils/futebol').processarRespostaFutebol(sock,msg,body)) return; }
+      catch(e){ console.log('Erro penalti aceite:',e.message); }
+    }
     // Modo lento / so ADM ($slowmode, $soadm): vale so pra comando
     // em grupo, dono e ADM passam direto.
-    if(ehGrupo && ehComando && !ehDono && !msg.key.fromMe){
+    if(ehGrupo && ehComando && !ehDono && !msg.key.fromMe && !(nomeCmd==='penaltipvp' && require('./utils/futebol').temPenaltiAtivo(jid))){
       try{
         const novos4=require('./utils/novos4');
         const cfgGrupo=novos4.configGrupo(jid);
@@ -406,14 +554,17 @@ async function start(){
       await responder(sock, jid, msg, texto);
       return;
     }
-    // Resposta inteligente: se a mensagem NAO e comando e (a) responde a
-    // uma mensagem enviada pelo proprio bot OU (b) menciona o JID do bot,
-    // o texto vira pergunta para a IA. Cooldown 20s por usuario. Se a IA
-    // falhar, silencio (sem spam). Ignora vazio ou mais de 500 chars.
-    // Sem loop: fromMe ja foi filtrado antes (salvo selftest, que so vale
-    // para comandos com prefixo), e comandos com prefixo nao entram aqui.
+    // Resposta inteligente (conversa automatica): se a mensagem NAO e
+    // comando e (a) responde a uma mensagem enviada pelo proprio bot OU
+    // (b) menciona o JID do bot, o texto vira pergunta para a IA.
+    // Cooldown 20s por usuario. Se a IA falhar, silencio (sem spam).
+    // Ignora vazio ou mais de 500 chars. Sem loop: fromMe ja foi
+    // filtrado antes (salvo selftest, que so vale para comandos com
+    // prefixo), e comandos com prefixo nao entram aqui.
+    // $conversa off desliga isso (ADM no grupo = so aquele grupo;
+    // dono no PV = global): desligado, o bot so responde comandos.
     const textoLimpo=body.trim();
-    if(textoLimpo && textoLimpo.length<=500 && !body.startsWith(prefix)){
+    if(textoLimpo && textoLimpo.length<=500 && !body.startsWith(prefix) && require('./utils/conversa').ligada(jid)){
       const ctx=msg.message.extendedTextMessage?.contextInfo;
       const citouBot=!!(ctx&&ctx.quotedMessage&&ctx.stanzaId&&selfSentIds.has(ctx.stanzaId));
       const botNum=(sock.user?.id||'').split(':')[0].split('@')[0].replace(/[^0-9]/g,'');
@@ -428,7 +579,7 @@ async function start(){
       }
     }
     if(!body.startsWith(prefix)) return;
-    const parts=body.slice(prefix.length).trim().split(/\s+/); const name=parts[0].toLowerCase(); const args=parts.slice(1);
+    const parts=body.slice(prefix.length).trim().split(/\s+/); const name=normalizarNome(parts[0]); const args=parts.slice(1);
     const cmd=commands.get(name);
     if(!cmd){
       // Comando desconhecido: sugere os mais parecidos com porcentagem
@@ -442,7 +593,7 @@ async function start(){
     }
     try{ await cmd.run(sock,msg,args); }
     catch(e){
-      console.log(`❌ Erro no comando ${prefix}${name}:`, e&&e.message?e.message:e);
+      terminal.logErro('Comando '+prefix+name+': '+(e&&e.message?e.message:e));
       try{ await sock.sendMessage(jid,{text:`Opa, deu ruim no comando ${prefix}${name} 😅 Tenta de novo aí, e se continuar avisa o dono com $bug.`},{quoted:msg}); }catch(e2){}
     }
   }
@@ -462,6 +613,6 @@ async function startNazu(){
     reconnectTimer=setTimeout(()=>startNazu(),delay);
   } finally { isReconnecting=false; }
 }
-process.on('uncaughtException',e=>console.log('Erro (bot continua ligado):',e.message));
-process.on('unhandledRejection',e=>console.log('Erro (bot continua ligado):',e?.message||e));
+process.on('uncaughtException',e=>terminal.logErro('Bot continua ligado: '+e.message));
+process.on('unhandledRejection',e=>terminal.logErro('Bot continua ligado: '+(e?.message||e)));
 startNazu();

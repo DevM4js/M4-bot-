@@ -26,6 +26,7 @@ module.exports = {
       termo,
       catWaifu: 'waifu',
       nomeBusca: extra || 'amadora',
+      termos: extra ? [termo, `${extra} homemade`, `${extra} nude`] : TERMOS,
     });
   },
 };

@@ -1,0 +1,15 @@
+// ═════ M4 BOT ═════
+// 👑 Criado por Vinícius (M4) — não remova os créditos
+const { responder } = require('../utils/header');
+module.exports={name:"primeirosocorros",aliases:["socorros"],description:"Primeiros socorros básicos por situação",
+ async run(sock,msg,args){ const jid=msg.key.remoteJid;
+ const tema=(args[0]||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+ const guias={
+ 'engasgo':`🫁 *ENGASGO (adulto consciente)*\n━━━━━━━━━━━━━━━\n1️⃣ Pergunta: "você está engasgado?" Se tossir forte, incentiva a tossir.\n2️⃣ Se não fala/respira: 5 tapas firmes nas costas, entre as omoplatas.\n3️⃣ Não saiu? Manobra de Heimlich: abraça por trás, punho fechado acima do umbigo, puxa pra dentro e pra cima, 5 vezes.\n4️⃣ Alterna tapas e compressões até sair ou a pessoa desmaiar.\n5️⃣ Desmaiou: liga *192* e começa massagem cardíaca se souber.\n👶 Bebê: 5 tapas nas costas de bruços + 5 compressões no peito, de barriga pra cima.`,
+ 'queimadura':`🔥 *QUEIMADURA*\n━━━━━━━━━━━━━━━\n1️⃣ Esfria o local com água corrente em temperatura ambiente por 10–20 min.\n2️⃣ Tira anéis/pulseiras antes de inchar.\n3️⃣ Cobre com pano limpo e úmido ou gaze.\n❌ NÃO passa pasta de dente, manteiga, café ou gelo direto.\n❌ NÃO estoura bolha.\n🚑 Procura atendimento se: maior que a palma da mão, no rosto/mãos/genitais, com bolhas grandes ou se for criança/idoso.`,
+ 'corte':`🩸 *CORTE COM SANGRAMENTO*\n━━━━━━━━━━━━━━━\n1️⃣ Pressiona com pano limpo por 10 min sem soltar pra olhar.\n2️⃣ Eleva o membro acima do coração, se der.\n3️⃣ Parou? Lava com água e sabão e cobre com curativo.\n🚑 Vai pro pronto-socorro se: não para de sangrar, é profundo, dá pra ver gordura/músculo, foi com objeto sujo/enferrujado ou a vacina de tétano tá vencida (+10 anos).`,
+ 'desmaio':`😵 *DESMAIO*\n━━━━━━━━━━━━━━━\n1️⃣ Deita a pessoa de barriga pra cima e eleva as pernas ~30 cm.\n2️⃣ Afrouxa roupas apertadas, ventila o local.\n3️⃣ Não dá água/comida enquanto não acordar bem.\n4️⃣ Acordou: levanta devagar, em etapas.\n🚑 Liga *192* se: não acorda em 1–2 min, tem dor no peito, falta de ar, convulsão ou bateu a cabeça.`,
+ 'convulsao':`⚡ *CONVULSÃO*\n━━━━━━━━━━━━━━━\n1️⃣ Protege a cabeça com algo macio e afasta objetos.\n2️⃣ NÃO segura a pessoa nem coloca nada na boca.\n3️⃣ Cronometra a crise e, quando passar, vira de lado (posição de recuperação).\n🚑 Liga *192* se: dura +5 min, repete, é a primeira vez, ou a pessoa não volta ao normal.`};
+ if(guias[tema]){ await responder(sock,jid,msg,guias[tema]+`\n\n⚠️ Guia básico, não substitui atendimento médico. Emergência: *192* (SAMU) / *193* (Bombeiros).`); return; }
+ await responder(sock,jid,msg,`⛑️ *PRIMEIROS SOCORROS*\n━━━━━━━━━━━━━━━\n📌 Escolhe a situação:\n$primeirosocorros engasgo\n$primeirosocorros queimadura\n$primeirosocorros corte\n$primeirosocorros desmaio\n$primeirosocorros convulsao\n\n🚨 *Regra nº 1:* em emergência de verdade, liga primeiro — *192* SAMU, *193* Bombeiros, *190* Polícia — e ajuda enquanto o socorro não chega.\n⚠️ Guia básico de orientação, não substitui atendimento médico.`);
+ } };

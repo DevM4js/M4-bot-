@@ -1,61 +1,112 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Menu refeito: espacado, com separador e linha pulada entre as
-// partes, descricao curta pra nao quebrar na tela do celular.
+// Menu limpo: secoes com divisoria e linha pulada, so o nome
+// do comando em cada linha, facil de ler no celular.
 const config = require('../config');
 function texto(){ const p=config.prefix; return `╭━━━『 🤖 MENU IA 』━━━╮
 
 IA, voz e tradução.
 
 🤖 *INTELIGÊNCIA ARTIFICIAL*
-${p}ia <pergunta> — perguntar pra IA
-${p}imagem <descrição> — IA gera foto
-💡 Marcar o bot também pergunta pra IA.
+
+${p}ia
+${p}imagem
 
 ━━━━━━━━━━━━━━━
 
 🎙️ *VOZ, TRADUÇÃO E PESQUISA*
-${p}audio <texto> — voz do Google
-${p}tradutor <texto> — traduzir texto
-${p}pesquisa <assunto> — pesquisar na web
+
+${p}audio
+${p}tradutor
+${p}pesquisa
 
 ━━━━━━━━━━━━━━━
 
 ✨ *IA CRIATIVA*
-${p}iahistoria <tema> — IA cria história
-${p}iacantada @pessoa — IA cria cantada
-${p}iapiada — IA cria piada
-${p}iacurriculo <profissão> — IA monta
-${p}iabio — IA cria bio
-${p}ianomebebe — nomes de bebê
-${p}ianomepet — nomes de pet
-${p}ianomeloja <tipo> — nomes pra loja
-${p}iatatuagem — ideia de tatuagem
-${p}iatreino — IA monta treino
-${p}iadieta — IA monta dieta
-${p}iaredacao <tema> — ajuda na redação
-${p}iacodigo <dúvida> — IA explica código
-${p}iagiria <gíria> — traduzir gíria
 
+${p}iahistoria
+${p}iacantada
+${p}iapiada
+${p}iacurriculo
+${p}iabio
+${p}ianomebebe
+${p}ianomepet
+${p}ianomeloja
+${p}iatatuagem
+${p}iatreino
+${p}iadieta
+${p}iaredacao
+${p}iacodigo
+${p}iagiria
 
 ━━━━━━━━━━━━━━━
 
 ✨ *IA CRIATIVA 2*
-${p}iapoema — IA cria poema
-${p}iarap — IA cria rap
-${p}iacarta — IA escreve carta
-${p}iadesculpa — IA cria desculpa
-${p}iaroteiro — IA monta roteiro
-${p}ialegenda — legenda pra foto
-${p}iahashtag — hashtags pra post
-${p}iaapelido — apelidos engraçados
-${p}iadesafio — desafio pro grupo
-${p}iapergunta — pergunta pra conversar
-${p}iafilosofia — reflexão profunda
-${p}iamotivacao — motivação da IA
-${p}iaprova — questões de prova
-${p}iaresumo — resume texto
-${p}iacorrecao — corrige português
+
+${p}iapoema
+${p}iarap
+${p}iacarta
+${p}iadesculpa
+${p}iaroteiro
+${p}ialegenda
+${p}iahashtag
+${p}iaapelido
+${p}iadesafio
+${p}iapergunta
+${p}iafilosofia
+${p}iamotivacao
+${p}iaprova
+${p}iaresumo
+${p}iacorrecao
+
+
+━━━━━━━━━━━━━━━
+
+🤖 *IA NOVA — VIDA E TRABALHO*
+
+${p}iaideia
+${p}iaplano
+${p}iarotina
+${p}iaestudo
+${p}iareceita
+${p}iaviagem
+${p}iafesta
+${p}ianegocio
+${p}iamarketing
+${p}iavendas
+${p}iaentrevista
+${p}iaemail
+
+━━━━━━━━━━━━━━━
+
+✨ *IA NOVA — TEXTO E CRIAÇÃO*
+
+${p}iagramatica
+${p}iaexplicacao
+${p}iacomparacao
+${p}iaresenha
+${p}iaxaveco
+${p}iatitulo
+${p}iaslogan
+${p}iaaniversario
+
+
+━━━━━━━━━━━━━━━
+
+🤖 *IA NOVA 2*
+
+${p}iacordel
+${p}iahaiku
+${p}iaconto
+${p}iafabula
+${p}iamito
+${p}iaquiz
+${p}iaxadrez
+${p}iafutebol
+${p}iasaude
+${p}iafoco
+${p}iadinheiro
+${p}iainstagram
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

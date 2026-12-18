@@ -24,6 +24,6 @@ module.exports = {
     }
 
     await responder(sock, msg.key.remoteJid, msg, vida.espera('seu vídeo'));
-    await enviarVideo18(sock, msg, { termo, catWaifu: 'waifu', nomeBusca: termo });
+    await enviarVideo18(sock, msg, { termo, catWaifu: 'waifu', nomeBusca: termo, termos: [termo, termo+' sex', termo+' blowjob', termo+' nude', termo+' onlyfans', termo+' hardcore', termo+' anal', termo+' riding', termo+' doggy', termo+' cumshot', termo+' pov', termo+' homemade'] });
   },
 };

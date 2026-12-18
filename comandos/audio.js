@@ -106,8 +106,10 @@ module.exports = { name: 'audio', aliases: ['falar', 'voz', 'tts'], description:
       }, { quoted: msg });
       return;
     }
-    console.log('⚠️ $audio: sem conversão pra opus (ffmpeg?), mandando MP3 como áudio normal.');
-    await sock.sendMessage(jid, { audio: mp3, mimetype: 'audio/mpeg', ptt: false }, { quoted: msg });
+    const { normalizarAudioWhatsapp } = require('../utils/video');
+    const pronto = await normalizarAudioWhatsapp(mp3, { minSegundos: 0.3 }).catch(() => null);
+    if (!pronto) throw new Error('audio gerado nao validou');
+    await sock.sendMessage(jid, { audio: pronto.buf, mimetype: pronto.mimetype, ptt: false, seconds: Math.max(1, Math.round(pronto.segundos)) }, { quoted: msg });
   } catch (e) {
     console.log('❌ $audio: falha ao enviar:', e && e.message || e);
     await responder(sock, jid, msg, vida.erro('mandar o áudio. Tenta de novo aí.'));

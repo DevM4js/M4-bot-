@@ -8,7 +8,7 @@ const { responder } = require('../utils/header');
 const vida=require('../utils/vida');
 const r=require('../utils/rpg');
 const missoes=require('../utils/missoes');
-module.exports={name:'boss',aliases:['chefe','chefao','chefões'],description:'Lutar com um chefão e ganhar moedas + XP',
+module.exports={name:'boss',aliases:['chefe','chefao'],description:'Lutar com um chefão e ganhar moedas + XP',
  async run(sock,msg,args){
   const {id,u}=r.resolverConta(msg,sock);
   if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }

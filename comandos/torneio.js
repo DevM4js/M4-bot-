@@ -3,7 +3,7 @@
 const { responder } = require('../utils/header');
 const r=require('../utils/rpg');
 module.exports={name:'torneio',aliases:['tournament'],description:'Entra num torneio valendo moedas (espera 30 min)',
- async run(sock,msg){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
+ async run(sock,msg){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
   const agora=Date.now();
   if(agora-(u.ultimoTorneio||0)<1800000){ const s=Math.ceil((1800000-(agora-u.ultimoTorneio))/1000); await responder(sock,msg.key.remoteJid,msg,`O próximo torneio ainda não começou... ⏳\nEspera ${Math.ceil(s/60)} min.`); return; }
   if(u.moedas<30){ await responder(sock,msg.key.remoteJid,msg,'O torneio custa 30 moedas pra entrar e você não tem 😅\nTrabalha um pouco com $trabalhar e volta!'); return; }

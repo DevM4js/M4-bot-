@@ -140,8 +140,8 @@ function packId(pack, author) {
 }
 
 function montarExif(pack, author, opcoes = {}) {
-  pack = textoBio(pack, 'M4 BOT');
-  author = textoBio(author, 'M4 BOT');
+  pack = textoBio(pack, config.botName || 'M4 BOT');
+  author = textoBio(author, config.botName || 'M4 BOT');
   const dados = {
     'sticker-pack-id': packId(pack, author),
     'sticker-pack-name': pack,
@@ -227,8 +227,8 @@ function montarChunk(tipo, dados) {
 function adicionarExif(webp, pack, author, opcoes = {}) {
   const info = analisarWebp(webp);
   if (!info || !info.largura || !info.altura) return null;
-  pack = textoBio(pack, 'M4 BOT');
-  author = textoBio(author, 'M4 BOT');
+  pack = textoBio(pack, config.botName || 'M4 BOT');
+  author = textoBio(author, config.botName || 'M4 BOT');
   const exif = montarExif(pack, author, opcoes);
 
   // VP8X refeito com as flags certas (animação/alfa/EXIF) e a
@@ -275,9 +275,14 @@ async function converterFfmpeg(buf, opcoes = {}) {
   const maxBytes = opcoes.maxBytes || (animado ? LIMITE_ANIMADA : LIMITE_ESTATICA);
   const alvo = Math.max(10000, maxBytes - RESERVA_EXIF);
   const maxSeg = opcoes.maxSegundos || (animado ? 10 : 0);
-  // Canvas sempre 512x512; nas últimas tentativas o desenho
-  // encolhe dentro do canvas (lado menor) pra caber no limite.
-  const filtroDe = lado => `scale=${lado}:${lado}:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba`;
+  // Figurinha QUADRADA de verdade, preenchendo o 512x512 inteiro:
+  // corta o centro no formato quadrado (sem deformar) e amplia.
+  // Antes era scale decrease + pad transparente: o arquivo era
+  // 512x512, mas a imagem ficava um retângulo no meio com faixa
+  // vazia em volta — no WhatsApp parecia figurinha retangular.
+  // Nas últimas tentativas reduz e volta pra 512 (mais leve,
+  // continua quadrada e cheia).
+  const filtroDe = lado => `crop='min(iw,ih)':'min(iw,ih)',scale=${lado}:${lado}${lado !== 512 ? ',scale=512:512' : ''},format=rgba`;
   const tentativas = animado
     ? (maxSeg <= 5
       ? [{ fps: 15, q: 60 }, { fps: 12, q: 50 }, { fps: 10, q: 40 }, { fps: 8, q: 30 }, { fps: 6, q: 22 }, { fps: 5, q: 15 }, { fps: 5, q: 10, lado: 384 }, { fps: 4, q: 8, lado: 320 }]
@@ -291,24 +296,41 @@ async function converterFfmpeg(buf, opcoes = {}) {
     fs.writeFileSync(entrada, buf);
     let menor = null;
     for (const t of tentativas) {
-      const args = ['-y', '-i', entrada];
+      const args = ['-y'];
+      // WebP/GIF animado: sem ignore_loop o ffmpeg de alguns
+      // aparelhos lê só o primeiro quadro e a figurinha sai parada.
+      if (tipo.ext === 'webp' || tipo.ext === 'gif') args.push('-ignore_loop', '0');
+      args.push('-i', entrada);
       if (animado && maxSeg) args.push('-t', String(maxSeg));
       const filtro = filtroDe(t.lado || 512);
       args.push('-vf', animado ? `fps=${t.fps},${filtro}` : filtro, '-an');
       if (animado) {
-        args.push('-c:v', 'libwebp_anim', '-lossless', '0', '-q:v', String(t.q),
+        // libwebp_anim nem sempre existe no ffmpeg do Termux; o
+        // libwebp comum também grava animação com -loop 0.
+        args.push('-c:v', t.encoder || 'libwebp_anim', '-lossless', '0', '-q:v', String(t.q),
           '-compression_level', '6', '-loop', '0');
       } else {
         args.push('-frames:v', '1', '-c:v', 'libwebp', '-lossless', '0',
           '-q:v', String(t.q), '-compression_level', '6');
       }
       args.push(saida);
-      try { await execFileAsync('ffmpeg', args, { timeout: 60000 }); } catch (e) { continue; }
+      try { await execFileAsync('ffmpeg', args, { timeout: 60000 }); }
+      catch (e) {
+        if (animado && !t.encoder) {
+          const args2 = args.map(a => a === 'libwebp_anim' ? 'libwebp' : a);
+          try { await execFileAsync('ffmpeg', args2, { timeout: 60000 }); }
+          catch (e2) { continue; }
+        } else continue;
+      }
       if (!fs.existsSync(saida)) continue;
       const webp = fs.readFileSync(saida);
       const v = validarFigurinha(webp, { animado, maxBytes: alvo });
       if (!v.ok) {
         if (v.info && v.info.largura === 512 && (!menor || webp.length < menor.length)) menor = webp;
+        // Video parado/curto: o ffmpeg junta os quadros iguais e
+        // sai figurinha estatica valida. Melhor entregar ela do
+        // que falhar (era o $s de video nao convertendo).
+        if (animado && validarFigurinha(webp, { animado: false, maxBytes: alvo }).ok) return webp;
         continue;
       }
       return webp;
@@ -333,6 +355,20 @@ function bioDoMsg(msg, bio) {
 
 async function criarFigurinhaBuffer(buf, msg, bio, opcoes = {}) {
   const { pack, author } = bioDoMsg(msg, bio);
+  // Já é figurinha WebP válida: só troca a bio, sem depender de
+  // ffmpeg. É o caminho do $take/$rename e do $s respondendo
+  // figurinha — converter de novo era onde quebrava no celular.
+  const tipo = detectarTipo(buf);
+  if (tipo.ext === 'webp') {
+    const info = analisarWebp(buf);
+    const querAnimado = typeof opcoes.animado === 'boolean' ? opcoes.animado : null;
+    if (info && info.largura === 512 && info.altura === 512 &&
+        (querAnimado === null || querAnimado === info.animado) &&
+        buf.length <= (opcoes.maxBytes || (info.animado ? LIMITE_ANIMADA : LIMITE_ESTATICA))) {
+      const direto = adicionarExif(buf, pack, author, opcoes.exif || {});
+      if (direto && validarFigurinha(direto, { maxBytes: opcoes.maxBytes, exigirExif: true }).ok) return direto;
+    }
+  }
   const webp = await converterFfmpeg(buf, opcoes);
   if (!webp) return null;
   const comExif = adicionarExif(webp, pack, author, opcoes.exif || {});
@@ -355,7 +391,7 @@ async function makeSticker(sock, jid, buf, msg, quoted, bio) {
     try {
       const { Sticker, StickerTypes } = require('wa-sticker-formatter');
       const out = await new Sticker(buf, {
-        pack, author, type: StickerTypes.FULL, categories: ['🤖'],
+        pack, author, type: StickerTypes.CROPPED, categories: ['🤖'],
         id: packId(pack, author), quality: 70,
       }).toBuffer();
       const comExif = adicionarExif(Buffer.from(out), pack, author);
@@ -370,6 +406,7 @@ async function makeSticker(sock, jid, buf, msg, quoted, bio) {
     await sock.sendMessage(jid, { text: MSG_SEM_FFMPEG }, opts);
     return false;
   }
+  console.log('⚠️ figurinha: conversão falhou (tipo ' + detectarTipo(buf).ext + ', ' + buf.length + ' bytes)');
   await sock.sendMessage(jid, { text: 'Eita, não consegui converter essa mídia em figurinha que o WhatsApp salva 😅\n━━━━━━━━━━━━━━━\nTenta com outra foto, ou um vídeo mais curtinho (até 10 segundos) com $s' }, opts);
   return false;
 }
@@ -408,26 +445,40 @@ async function extrairAudioInfo(buf, segundosMax, formato) {
   const saida = path.join(tmp, opus ? 'out.ogg' : 'out.mp3');
   try {
     fs.writeFileSync(entrada, buf);
-    const args = ['-y', '-i', entrada, '-map', '0:a:0', '-vn'];
-    if (segundosMax) args.push('-t', String(segundosMax));
-    if (opus) {
-      // Mono 48kHz é o formato do áudio de figurinha do WhatsApp.
-      args.push('-ar', '48000', '-ac', '1', '-c:a', 'libopus', '-b:a', '32k',
-        '-vbr', 'on', '-application', 'audio', '-f', 'ogg');
-    } else {
-      args.push('-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3');
+    // Opus: tenta com volume normalizado (loudnorm) e corte do
+    // silêncio inicial; se o ffmpeg do aparelho recusar o filtro,
+    // cai pra conversão simples. Valida duração real no fim.
+    const tentativas = opus
+      ? [{ b: '48k', af: 'silenceremove=start_periods=1:start_threshold=-50dB,loudnorm=I=-16:TP=-1.5:LRA=11' },
+         { b: '48k', af: null }, { b: '32k', af: null }]
+      : [{ b: '128k', af: null }];
+    for (const t of tentativas) {
+      const args = ['-y', '-i', entrada, '-map', '0:a:0', '-vn'];
+      if (segundosMax) args.push('-t', String(segundosMax));
+      if (t.af) args.push('-af', t.af);
+      if (opus) {
+        // Mono 48kHz é o formato do áudio de figurinha do WhatsApp.
+        args.push('-ar', '48000', '-ac', '1', '-c:a', 'libopus', '-b:a', t.b,
+          '-vbr', 'on', '-application', 'audio', '-f', 'ogg');
+      } else {
+        args.push('-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', t.b, '-f', 'mp3');
+      }
+      args.push(saida);
+      try { await execFileAsync('ffmpeg', args, { timeout: 60000 }); }
+catch (e) { continue; }
+      if (!fs.existsSync(saida)) continue;
+      const audio = fs.readFileSync(saida);
+      if (audio.length < 512) continue;
+      if (opus) {
+        const info = analisarAudioOpus(audio);
+        if (!info || info.sampleRate !== 48000 || info.canais !== 1) continue;
+        if (!(info.segundos > 0.2)) continue;
+        if (segundosMax && info.segundos > segundosMax + 0.6) continue;
+        return { buffer: audio, segundos: info.segundos, mimetype: 'audio/ogg; codecs=opus' };
+      }
+      return { buffer: audio, segundos: segundosMax || 0, mimetype: 'audio/mpeg' };
     }
-    args.push(saida);
-    await execFileAsync('ffmpeg', args, { timeout: 60000 });
-    if (!fs.existsSync(saida)) return null;
-    const audio = fs.readFileSync(saida);
-    if (audio.length < 512) return null;
-    if (opus) {
-      const info = analisarAudioOpus(audio);
-      if (!info || info.sampleRate !== 48000 || !(info.segundos > 0)) return null;
-      return { buffer: audio, segundos: info.segundos, mimetype: 'audio/ogg; codecs=opus' };
-    }
-    return { buffer: audio, segundos: segundosMax || 0, mimetype: 'audio/mpeg' };
+    return null;
   } catch (e) {
     return null;
   } finally {

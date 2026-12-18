@@ -22,6 +22,7 @@ module.exports = {
       termo: `${nome} onlyfans`,
       catWaifu: 'waifu',
       nomeBusca: nome,
+      termos: [`${nome} onlyfans`, nome, `${nome} nude`, `${nome} sex`, `${nome} blowjob`],
     });
   },
 };

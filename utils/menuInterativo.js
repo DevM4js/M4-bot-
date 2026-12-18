@@ -8,6 +8,7 @@
 // bot nao oficial. Se o envio interativo falhar por qualquer motivo,
 // manda o menu de texto espacado. O menu nunca some.
 const { responder } = require('./header');
+const config = require('../config');
 const menuPrincipal = require('../menus/menuPrincipal');
 
 // Opcoes da lista, na mesma ordem do menu principal de texto.
@@ -41,7 +42,7 @@ async function enviarInterativo(sock,jid,msg,{titulo,corpo,botoes}){
       interactiveMessage:IM.create({
         header:IM.Header.create({ title:titulo, subtitle:'Toque pra escolher', hasMediaAttachment:false }),
         body:IM.Body.create({ text:corpo }),
-        footer:IM.Footer.create({ text:'☠️ M4 BOT • Vinícius (M4)' }),
+        footer:IM.Footer.create({ text:'☠️ '+config.botName+' • Vinícius (M4)' }),
         nativeFlowMessage:IM.NativeFlowMessage.create({ buttons:botoes }),
       }),
     } },
@@ -70,13 +71,13 @@ async function enviarMenuPrincipal(sock,msg){
       name:'single_select',
       buttonParamsJson:JSON.stringify({
         title:'📋 Abrir menus',
-        sections:[{ title:'Menus do M4 BOT', rows:SUBMENUS.map(s=>({
+        sections:[{ title:'Menus do '+config.botName, rows:SUBMENUS.map(s=>({
           header:'$'+s.id, title:s.titulo, description:s.desc, id:s.id,
         })) }],
       }),
     }];
     await enviarInterativo(sock,jid,msg,{
-      titulo:'☠️ M4 BOT ☠️',
+      titulo:'☠️ '+config.botName+' ☠️',
       corpo:menuPrincipal.blocoUsuario(msg,sock)+'\n\n👇 Toque no botão e escolha um menu:',
       botoes,
     });
@@ -89,15 +90,40 @@ async function enviarMenuPrincipal(sock,msg){
 
 // Extrai o id clicado de qualquer formato de resposta interativa:
 // lista nativa (single_select), lista antiga, botoes e template.
-function extrairClique(msg){
-  const m=(msg&&msg.message)||{};
+// CRITICO (dono testou e o botao nao executava): a resposta pode
+// vir embrulhada (viewOnce/ephemeral/deviceSent), o quick_reply
+// nativo volta como templateButtonReplyMessage, e em alguns
+// aparelhos o id vem vazio e so o texto do botao chega — por isso
+// desembrulha tudo, procura em todos os formatos e, por ultimo,
+// reconhece o texto exibido dos botoes dos jogos.
+function desembrulharClique(m){
+  let atual=m||{};
+  for(let i=0;i<6;i++){
+    const dentro=atual.ephemeralMessage?.message||atual.viewOnceMessage?.message||
+      atual.viewOnceMessageV2?.message||atual.viewOnceMessageV2Extension?.message||
+      atual.documentWithCaptionMessage?.message||atual.deviceSentMessage?.message||
+      atual.editedMessage?.message?.protocolMessage?.editedMessage;
+    if(!dentro) break;
+    atual=dentro;
+  }
+  return atual;
+}
+function idDoParams(paramsJson){
+  if(!paramsJson) return null;
   try{
-    const nf=m.interactiveResponseMessage&&m.interactiveResponseMessage.nativeFlowResponseMessage;
-    if(nf&&nf.paramsJson){
-      const dados=JSON.parse(nf.paramsJson);
-      if(dados&&dados.id) return String(dados.id).toLowerCase();
-    }
+    const d=typeof paramsJson==='string'?JSON.parse(paramsJson):paramsJson;
+    const id=d&&(d.id||d.selectedId||d.selected_id||d.buttonId||d.button_id||d.rowId||d.row_id);
+    if(id) return String(id);
+    // paramsJson as vezes vem aninhado como texto de novo
+    if(d&&typeof d.paramsJson==='string') return idDoParams(d.paramsJson);
   }catch(e){}
+  return null;
+}
+function extrairClique(msg){
+  const m=desembrulharClique((msg&&msg.message)||{});
+  const nf=m.interactiveResponseMessage&&m.interactiveResponseMessage.nativeFlowResponseMessage;
+  const doParams=idDoParams(nf&&nf.paramsJson);
+  if(doParams) return doParams.toLowerCase();
   const lista=m.listResponseMessage&&m.listResponseMessage.singleSelectReply;
   if(lista&&lista.selectedRowId) return String(lista.selectedRowId).toLowerCase();
   if(m.buttonsResponseMessage&&m.buttonsResponseMessage.selectedButtonId)

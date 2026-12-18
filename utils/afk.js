@@ -14,7 +14,12 @@ const { idDoRemetente, normalizarJid, digitosDe, mesmoNumeroDigitos } = require(
 const { desembrulhar, textoDaMensagem } = require('./midia');
 
 const ARQUIVO = 'afk.json';
+const ARQUIVO_ALIAS = 'afk-alias.json';
 const ANTI_SPAM_MS = 60000;
+// AFK expira sozinho em 24h: sem isso, se a volta não fosse
+// reconhecida (ex.: pessoa falando só pelo LID), a ausência
+// ficava travada "o dia todo" e o painel nunca mais batia.
+const EXPIRA_MS = 24 * 60 * 60 * 1000;
 // Folga mínima antes de aceitar a "volta": logo depois do $afk
 // chegam ecos/reentregas da própria mensagem e eventos internos
 // do WhatsApp, e sem essa folga o bot mandava "BEM VINDO DE
@@ -27,9 +32,45 @@ const ultimosAvisos = new Map();
 function carregar() {
   const dados = db.read(ARQUIVO, { usuarios: {} });
   if (!dados || typeof dados !== 'object' || !dados.usuarios) return { usuarios: {} };
+  // Limpeza: ausência velha (>24h) ou sem data sai sozinha.
+  const agora = Date.now();
+  let limpou = false;
+  for (const [chave, entrada] of Object.entries(dados.usuarios)) {
+    if (!entrada || !(entrada.desde > 0) || agora - entrada.desde > EXPIRA_MS) {
+      delete dados.usuarios[chave]; limpou = true;
+    }
+  }
+  if (limpou) { try { db.write(ARQUIVO, dados); } catch (e) {} }
   return dados;
 }
 function salvar(dados) { db.write(ARQUIVO, dados); }
+
+// Par LID<->telefone aprendido de mensagens reais: a menção pode
+// vir só como LID e a ausência ter sido criada só com telefone
+// (ou o contrário) — sem o par, o painel nunca disparava e a
+// volta nunca era reconhecida.
+function carregarAlias() {
+  const dados = db.read(ARQUIVO_ALIAS, {});
+  return (dados && typeof dados === 'object' && !Array.isArray(dados)) ? dados : {};
+}
+function aprenderAlias(ids) {
+  const telefone = (ids || []).find(i => i.endsWith('@s.whatsapp.net'));
+  const lid = (ids || []).find(i => i.endsWith('@lid'));
+  if (!telefone || !lid) return;
+  const alias = carregarAlias();
+  if (alias[lid] === telefone && alias[telefone] === lid) return;
+  alias[lid] = telefone; alias[telefone] = lid;
+  try { db.write(ARQUIVO_ALIAS, alias); } catch (e) {}
+}
+function expandirIds(ids) {
+  const alias = carregarAlias();
+  const saida = new Set(ids || []);
+  for (const id of [...saida]) if (alias[id]) saida.add(alias[id]);
+  return [...saida];
+}
+function registrarIdentidade(msg, sock) {
+  try { aprenderAlias(idsDoRemetente(msg, sock)); } catch (e) {}
+}
 
 // Todos os IDs conhecidos de quem mandou a mensagem.
 function idsDoRemetente(msg, sock) {
@@ -111,7 +152,8 @@ function painelVoltou(entrada, jid, agora = Date.now()) {
 }
 
 function definir(msg, sock, motivo) {
-  const ids = idsDoRemetente(msg, sock);
+  aprenderAlias(idsDoRemetente(msg, sock));
+  const ids = expandirIds(idsDoRemetente(msg, sock));
   if (!ids.length) return null;
   const dados = carregar();
   const existente = achar(dados, ids);
@@ -180,7 +222,12 @@ function registrarVolta(msg, sock, opcoes = {}) {
   if (opcoes.sentIds && key.id && opcoes.sentIds.has(key.id)) return null;
   if (!ehMensagemDeVerdade(msg)) return null;
   if (ehComandoAfk(msg)) return null;
-  const ids = idsDoRemetente(msg, sock);
+  aprenderAlias(idsDoRemetente(msg, sock));
+  // idsExtras: os dois números do dono (pessoal e do bot) são a
+  // mesma pessoa — AFK criado num número sai quando ele fala
+  // pelo outro, inclusive fromMe digitado no número do bot.
+  const extras = (opcoes.idsExtras || []).map(normalizarJid).filter(Boolean);
+  const ids = expandirIds([...idsDoRemetente(msg, sock), ...extras]);
   if (!ids.length) return null;
   const dados = carregar();
   const achado = achar(dados, ids);
@@ -196,19 +243,25 @@ function registrarVolta(msg, sock, opcoes = {}) {
 }
 
 function mencionadosDaMensagem(msg) {
-  const m = (msg && msg.message) || {};
-  const ctx = m.extendedTextMessage?.contextInfo
-    || m.imageMessage?.contextInfo
-    || m.videoMessage?.contextInfo
-    || m.documentMessage?.contextInfo
-    || m.stickerMessage?.contextInfo
-    || m.audioMessage?.contextInfo;
-  if (!ctx) return [];
-  const alvos = [...(ctx.mentionedJid || [])];
-  // Responder (quote) uma mensagem da pessoa ausente também
-  // dispara o painel: o autor da mensagem citada vem em
-  // contextInfo.participant.
-  if (ctx.quotedMessage && ctx.participant) alvos.push(ctx.participant);
+  // Varre a mensagem inteira atrás de contextInfo: menção pode
+  // vir em texto, foto, vídeo, figurinha, áudio, documento,
+  // efêmera/visualização única desembrulhada etc. A lista fixa
+  // antiga perdia tipos novos e o painel não disparava.
+  const alvos = [];
+  const vistos = new Set();
+  const andar = (obj, prof) => {
+    if (!obj || typeof obj !== 'object' || prof > 6 || vistos.has(obj)) return;
+    vistos.add(obj);
+    const ctx = obj.contextInfo;
+    if (ctx && typeof ctx === 'object') {
+      for (const j of ctx.mentionedJid || []) alvos.push(j);
+      // Responder (quote) a pessoa ausente também dispara.
+      if (ctx.quotedMessage && ctx.participant) alvos.push(ctx.participant);
+      if (ctx.quotedMessage && ctx.participantAlt) alvos.push(ctx.participantAlt);
+    }
+    for (const v of Object.values(obj)) andar(v, prof + 1);
+  };
+  andar(desembrulhar(msg && msg.message) || (msg && msg.message), 0);
   return alvos;
 }
 
@@ -219,12 +272,13 @@ function avisosDeMencao(msg, sock, grupoJid, agora = Date.now()) {
   const mencionados = mencionadosDaMensagem(msg)
     .map(normalizarJid).filter(Boolean);
   if (!mencionados.length) return [];
-  const idsRemetente = idsDoRemetente(msg, sock);
+  aprenderAlias(idsDoRemetente(msg, sock));
+  const idsRemetente = expandirIds(idsDoRemetente(msg, sock));
   const dados = carregar();
   const avisos = [];
   const jaAvisados = new Set();
   for (const mencionado of mencionados) {
-    const achado = achar(dados, [mencionado]);
+    const achado = achar(dados, expandirIds([mencionado]));
     if (!achado || jaAvisados.has(achado.chave)) continue;
     if (mesmoUsuario(achado.entrada.ids || [achado.chave], idsRemetente)) continue;
     const chaveSpam = grupoJid + '|' + achado.chave;
@@ -239,8 +293,25 @@ function avisosDeMencao(msg, sock, grupoJid, agora = Date.now()) {
   return avisos;
 }
 
+// $afk off: a própria pessoa tira a ausência na mão.
+function remover(msg, sock, opcoes = {}) {
+  aprenderAlias(idsDoRemetente(msg, sock));
+  // idsExtras: os dois números do dono (pessoal e do bot) são a
+  // mesma pessoa — AFK criado num número sai quando ele fala
+  // pelo outro, inclusive fromMe digitado no número do bot.
+  const extras = (opcoes.idsExtras || []).map(normalizarJid).filter(Boolean);
+  const ids = expandirIds([...idsDoRemetente(msg, sock), ...extras]);
+  if (!ids.length) return null;
+  const dados = carregar();
+  const achado = achar(dados, ids);
+  if (!achado) return null;
+  delete dados.usuarios[achado.chave];
+  salvar(dados);
+  return achado.entrada;
+}
+
 module.exports = {
-  definir, registrarVolta, avisosDeMencao,
+  definir, registrarVolta, avisosDeMencao, remover, registrarIdentidade,
   painelCriado, painelAusente, painelVoltou, formatarTempo,
-  idsDoRemetente, ANTI_SPAM_MS, FOLGA_VOLTA_MS,
+  idsDoRemetente, ANTI_SPAM_MS, FOLGA_VOLTA_MS, EXPIRA_MS,
 };

@@ -5,8 +5,8 @@ const r=require('../utils/rpg');
 const db=require('../utils/db');
 function loadClas(){ return db.read('cla.json',{}); }
 function saveClas(c){ db.write('cla.json',c); }
-module.exports={name:'clan',aliases:['cla','clã'],description:'Cria, entra e vê seu clã no RPG',
- async run(sock,msg,args){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
+module.exports={name:'clan',aliases:['cla'],description:'Cria, entra e vê seu clã no RPG',
+ async run(sock,msg,args){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
   const sub=(args[0]||'ver').toLowerCase();
   const clas=loadClas();
   if(sub==='lista'){ const nomes=Object.keys(clas); await responder(sock,msg.key.remoteJid,msg, nomes.length?`🏰 *CLÃS*\n\n${nomes.map(n=>`• ${n} — ${clas[n].membros.length} membro(s), líder: ${clas[n].liderNome||'?'}`).join('\n')}\n\nEntra com: $clan entrar <nome>`:'Ainda não tem nenhum clã! 😅\nCria o seu com: $clan criar <nome>'); return; }

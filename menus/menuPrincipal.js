@@ -20,6 +20,14 @@ function blocoUsuario(msg, sock) {
   const nivel = esp ? `${esp.emoji} ${esp.nome} Lv.${esp.level}` : `${n.rank.emoji} ${n.rank.nome} Lv.${n.level}`;
   return `👤 User: ${nome}\n📱 Número: ${numero}\n👑 VIP: ${vip}\n⚡ Nível: ${nivel}`;
 }
+let totalComandos = null;
+function contarComandos() {
+  if (totalComandos === null) {
+    try { totalComandos = require('fs').readdirSync(require('path').join(__dirname, '..', 'comandos')).filter(f => f.endsWith('.js')).length; }
+    catch (e) { totalComandos = 0; }
+  }
+  return totalComandos;
+}
 function texto(msg, sock) {
   const p = config.prefix;
   return `╭━━━『 ☠️ ${config.botName} ☠️ 』━━━╮
@@ -29,6 +37,7 @@ ${blocoUsuario(msg, sock)}
 ━━━━━━━━━━━━━━━
 
 📋 *MENUS*
+📦 ${contarComandos()} comandos no total
 Manda o comando pra abrir:
 
 🎮 Brincadeiras

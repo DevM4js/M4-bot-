@@ -7,7 +7,7 @@ const r=require('../utils/rpg');
 // fruta e erva de $coletar. Cozinheiro ganha +10 de vida extra.
 const RECEITAS={peixe:{vida:30,txt:'🐟 Você cozinhou um peixe grelhado delicioso!'},carne:{vida:30,txt:'🍖 Você assou uma carne suculenta!'},fruta:{vida:15,txt:'🍎 Você fez uma salada de frutas!'},erva:{vida:10,txt:'🌿 Você fez um chá medicinal!'}};
 module.exports={name:'cozinhar',aliases:['cook'],description:'Cozinha com itens do inventario e recupera vida',
- async run(sock,msg,args){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
+ async run(sock,msg,args){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,'Cria sua conta primeiro com $criarconta ⚔️'); return; }
   if((u.vida||0)>=100){ await responder(sock,msg.key.remoteJid,msg,'Sua vida já tá cheia! ❤️ (100/100)\nVai gastar energia com $treinar ou $masmorra.'); return; }
   const inv=u.inventario||[];
   const item=(args[0]||'').toLowerCase()||Object.keys(RECEITAS).find(k=>inv.includes(k));

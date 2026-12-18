@@ -2,7 +2,7 @@
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 const { responder } = require('../utils/header');
 const { perguntar } = require('../utils/ia');
-module.exports={name:'ia',aliases:['ai','chatgpt','perguntar'],description:'Pergunte a IA (API gratis, sem chave)',
+module.exports={name:'ia',aliases:['ai','chatgpt','perguntar','gemini','gpt'],description:'Pergunte a IA (API gratis, sem chave)',
  async run(sock,msg,args){
   const pergunta=args.join(' ');
   if(!pergunta){ await responder(sock,msg.key.remoteJid,msg,'Use: $ia qual e a capital do Japao?'); return; }

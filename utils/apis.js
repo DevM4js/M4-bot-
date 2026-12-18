@@ -11,7 +11,7 @@
 const db=require('./db');
 const PADRAO={
   ia:{url:'https://text.pollinations.ai',teste:'/oi',desc:'IA ($ia e respostas inteligentes)'},
-  imagem:{url:'https://image.pollinations.ai',teste:'/prompt/gato?width=64&height=64&nologo=true',desc:'IA que gera foto ($imagem)'},
+  imagem:{url:'https://image.pollinations.ai',teste:'/prompt/gato?width=64&height=64&nologo=true',desc:'IA que gera foto realista ($imagem, flux + enhance)'},
   waifu:{url:'https://api.waifu.pics',teste:'/sfw/kiss',desc:'GIFs das interacoes e fotos +18'},
   nekos:{url:'https://nekos.life',teste:'/api/v2/img/lewd',desc:'Foto +18 de reserva (quando o waifu.pics falha)'},
   redgifs:{url:'https://api.redgifs.com',teste:'/v2/auth/temporary',desc:'Videos/GIFs +18'},
@@ -35,6 +35,17 @@ const PADRAO={
   podcast:{url:'https://itunes.apple.com',teste:'/search?term=podcast&media=podcast&limit=1',desc:'Podcast ($podcast)'},
   noticias:{url:'https://feeds.bbci.co.uk/portuguese/rss.xml',teste:'',desc:'Noticias de hoje ($noticiahoje)'},
   noticiafutebol:{url:'https://www.espn.com.br/rss/futebol',teste:'',desc:'Noticias de futebol ($noticiafutebol)'},
+  wikipedia:{url:'https://pt.wikipedia.org',teste:'/api/rest_v1/page/summary/Brasil',desc:'Wikipedia em portugues ($wikipedia, $pesquisa)'},
+  jikan:{url:'https://api.jikan.moe',teste:'/v4/top/anime?limit=1',desc:'Anime/manga MyAnimeList ($anime, $manga)'},
+  openlibrary:{url:'https://openlibrary.org',teste:'/search.json?q=teste&limit=1',desc:'Livros ($livro)'},
+  ipapi:{url:'http://ip-api.com',teste:'/json/8.8.8.8',desc:'Consulta de IP ($ip)'},
+  rdap:{url:'https://rdap.org',teste:'/domain/google.com',desc:'Consulta de dominio ($dominio)'},
+  bcb:{url:'https://api.bcb.gov.br',teste:'/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json',desc:'Banco Central: Selic e IPCA ($selic, $ipca)'},
+  deezer:{url:'https://api.deezer.com',teste:'/chart/0/tracks?limit=1',desc:'Musicas em alta ($topmusicas)'},
+  epic:{url:'https://store-site-backend-static-ipv4.ak.epicgames.com',teste:'/freeGamesPromotions?locale=pt-BR&country=BR&allowCountries=BR',desc:'Jogos gratis da Epic ($jogosgratis)'},
+  usgs:{url:'https://earthquake.usgs.gov',teste:'/earthquakes/feed/v1.0/summary/4.5_day.geojson',desc:'Terremotos no mundo ($terremoto)'},
+  iss:{url:'https://api.wheretheiss.at',teste:'/v1/satellites/25544',desc:'Estacao Espacial ($iss)'},
+  fipe:{url:'https://parallelum.com.br/fipe/api/v1',teste:'/carros/marcas',desc:'Tabela FIPE ($fipe)'},
 };
 function overrides(){
   const d=db.read('apis.json',{});

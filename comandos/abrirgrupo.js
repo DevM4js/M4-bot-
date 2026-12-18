@@ -4,7 +4,7 @@ const novos4 = require('../utils/novos4');
 
 module.exports = {
   name: 'abrirgrupo',
-  aliases: [],
-  description: 'abrir o grupo',
+  aliases: ['gpa'],
+  description: 'abrir o grupo ($gpa, so ADM)',
   run: novos4.abrirgrupo,
 };

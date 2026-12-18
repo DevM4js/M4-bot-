@@ -1,99 +1,162 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Menu refeito: espacado, com separador e linha pulada entre as
-// partes, descricao curta pra nao quebrar na tela do celular.
+// Menu limpo: secoes com divisoria e linha pulada, so o nome
+// do comando em cada linha, facil de ler no celular.
 const config = require('../config');
 function texto(){ const p=config.prefix; return `╭━━━『 🛡️ MENU ADM 』━━━╮
 
 Só administradores do grupo.
 
 👥 *MEMBROS*
-${p}ban @pessoa — remover do grupo
-${p}bam @pessoa — ban de brincadeira
-${p}promover @pessoa — tornar ADM
-${p}rebaixar @pessoa — tirar ADM
-${p}adv @pessoa — dar advertência
-${p}rmadv @pessoa — tirar advertências
-${p}listadv — lista de advertências
-${p}denuncias — ver denúncias
+
+${p}ban
+${p}promover
+${p}rebaixar
+${p}adv
+${p}rmadv
+${p}listadv
+${p}denuncias
 
 ━━━━━━━━━━━━━━━
 
 🔇 *CONTROLE DO GRUPO*
-${p}mute — silenciar grupo
-${p}desmute — liberar grupo
-${p}mute1 @pessoa — apaga tudo que ela mandar
-${p}unmute1 @pessoa — tirar o mute1
-${p}mute2 @pessoa — mandou mensagem, é banido
-${p}unmute2 @pessoa — tirar o mute2
-${p}mutados — lista de mutados
-${p}del — apagar mensagem
-${p}hidetag — marcar todos escondido
-${p}citar <texto> — citar marcando todos
-${p}linkgp — link do grupo
-${p}nomegp <nome> — mudar nome do grupo
-${p}descgrupo <texto> — mudar descrição
-${p}fotogrupo — mudar foto do grupo
-${p}grupo — info do grupo
+
+${p}mute1
+${p}unmute1
+${p}mute2
+${p}unmute2
+${p}mutados
+${p}del
+${p}hidetag
+${p}citar
+${p}linkgp
+${p}nomegp
+${p}descgrupo
+${p}fotogrupo
 
 ━━━━━━━━━━━━━━━
 
 🚫 *ANTI-LINK*
-${p}antilink — anti-link do grupo
+
+${p}antilink
 
 ━━━━━━━━━━━━━━━
 
-🌊 *ANTI-FLOOD E ANTI-PALAVRA*
-${p}antiflood — anti-flood
-${p}antipalavra — palavras proibidas
+🌊 *ANTI-FLOOD, ANTI-PALAVRA E ANTI-PAYMENT*
+
+${p}antiflood
+${p}antipalavra
+${p}antipayment
 
 ━━━━━━━━━━━━━━━
 
 📜 *REGRAS DO GRUPO*
-${p}regras — regras do grupo
-${p}addregra <regra> — adicionar regra
-${p}delregra <número> — remover regra
+
+${p}addregra
+${p}delregra
 
 ━━━━━━━━━━━━━━━
 
 👋 *MENSAGEM DE BEM-VINDO*
-${p}bemvindo — boas-vindas (ADM)
-${p}ftbv — foto/GIF do bem-vindo (ADM)
+
+${p}bemvindo
+${p}ftbv
 
 ━━━━━━━━━━━━━━━
 
 🚪 *MENSAGEM DE SAÍDA*
-${p}saida — mensagem de saída (ADM)
-${p}ftback — foto/GIF da saída (ADM)
+
+${p}saida
+${p}ftback
 
 ━━━━━━━━━━━━━━━
 
 📢 *AVISOS E INATIVOS*
-${p}avisogrupo <texto> — aviso pra todos
-${p}marcartodosfoto — marcar todos com foto
-${p}marcarinativos — marcar inativos
-${p}limparinativos — remover inativos
-${p}antifakefoto — anti perfil sem foto
+
+${p}avisogrupo
+${p}marcartodosfoto
+${p}marcarinativos
+${p}limparinativos
+${p}antifakefoto
 
 ━━━━━━━━━━━━━━━
 
-👑 *DONO E LINKS*
-${p}criargrupo <nome> — bot cria grupo
-${p}sairgrupo — bot sai do grupo
-${p}linknovo — link novo do grupo
-${p}revogarlink — revogar link
-${p}promovertempo @pessoa — ADM temporário
-${p}rebaixartempo @pessoa — tirar ADM
+🔗 *LINKS E ADM TEMPORÁRIO*
 
+${p}linknovo
+${p}revogarlink
+${p}promovertempo
+${p}rebaixartempo
 
 ━━━━━━━━━━━━━━━
 
 🛡️ *CONTROLE DO GRUPO*
-${p}slowmode — modo lento
-${p}soadm on/off — bot livre só pra ADM
-${p}fechargrupo — fechar o grupo
-${p}abrirgrupo — abrir o grupo
-${p}avisoadm — avisar os ADMs
+
+${p}slowmode
+${p}soadm
+${p}conversa
+${p}gpf
+${p}gpa
+${p}iniciarvotacao
+${p}escolhernumero
+${p}votar
+${p}tse
+${p}apuracao
+${p}titulodeeleitor
+
+
+━━━━━━━━━━━━━━━
+
+👥 *MEMBROS*
+
+${p}contarmembros
+${p}listamembros
+${p}desbanir
+${p}donogp
+${p}criacaogp
+${p}aniversariantes
+
+━━━━━━━━━━━━━━━
+
+⚠️ *ADVERTÊNCIAS NOVAS*
+
+${p}limparadv
+${p}totaladv
+
+━━━━━━━━━━━━━━━
+
+⏰ *LEMBRETE*
+
+${p}lembretegp
+
+
+━━━━━━━━━━━━━━━
+
+👥 *MEMBROS NOVOS*
+
+${p}listavip
+${p}totaladm
+${p}membrosnovos
+${p}aniversariogp
+${p}convite
+${p}qrgp
+
+━━━━━━━━━━━━━━━
+
+🎛️ *MODOS DO GRUPO*
+
+${p}horariosilencio
+${p}modofesta
+${p}modoserio
+
+━━━━━━━━━━━━━━━
+
+🛡️ *ANTI-MÍDIA*
+
+${p}antifigurinha
+${p}antiaudio
+${p}antifoto
+${p}antivideo
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

@@ -6,7 +6,7 @@ const r=require('../utils/rpg');
 const textosVitoria=['🏰 Voce limpou a masmorra e achou o tesouro do chefe!','🏰 Voce derrotou os esqueletos da masmorra e saqueou o bau!','🏰 No fundo da masmorra, voce achou ouro e gemas!'];
 const textosDerrota=['🏰 As armadilhas da masmorra te machucaram feio.','🏰 Um goblin te emboscou dentro da masmorra!','🏰 Voce fugiu da masmorra todo machucado.'];
 module.exports={name:'masmorra',aliases:['dungeon'],description:'Entra numa masmorra perigosa: tesouro ou dano',
- async run(sock,msg){ const id=msg.key.participant||msg.key.remoteJid; const u=r.get(id); if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
+ async run(sock,msg){ const {id,u}=r.resolverConta(msg,sock); if(!u){ await responder(sock,msg.key.remoteJid,msg,vida.sorteia(['Cria sua conta primeiro com $criarconta ⚔️','Opa, você ainda não tem conta! Cria com $criarconta 😄'])); return; }
   if(Math.random()<0.55){
     const g=30+Math.floor(Math.random()*71);
     u.moedas+=g; r.save(id,u); r.addXP(id,20);

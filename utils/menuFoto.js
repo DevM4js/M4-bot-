@@ -7,6 +7,7 @@
 const fs=require('fs');
 const path=require('path');
 const caminho=path.join(__dirname,'../database/menu_foto.jpg');
+const config=require('../config');
 function temFoto(){ try{ return fs.existsSync(caminho)&&fs.statSync(caminho).size>0; }catch(e){ return false; } }
 function salvar(buf){
   fs.mkdirSync(path.dirname(caminho),{recursive:true});
@@ -18,7 +19,7 @@ function remover(){ try{ fs.unlinkSync(caminho); }catch(e){} }
 async function enviarFotoMenu(sock,msg){
   if(!temFoto()) return false;
   try{
-    await sock.sendMessage(msg.key.remoteJid,{image:fs.readFileSync(caminho),caption:'☠️ M4 BOT'},{quoted:msg});
+    await sock.sendMessage(msg.key.remoteJid,{image:fs.readFileSync(caminho),caption:'☠️ '+config.botName},{quoted:msg});
     return true;
   }catch(e){ return false; }
 }

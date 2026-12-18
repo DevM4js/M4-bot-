@@ -1,51 +1,71 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Menu refeito: espacado, com separador e linha pulada entre as
-// partes, descricao curta pra nao quebrar na tela do celular.
+// Menu limpo: secoes com divisoria e linha pulada, so o nome
+// do comando em cada linha, facil de ler no celular.
 const config = require('../config');
 function texto(){ const p=config.prefix; return `╭━━━『 📥 DOWNLOAD 』━━━╮
 
 Música e vídeo direto no chat.
 
 🎵 *MÚSICA E YOUTUBE*
-${p}play <música> — baixar música
-${p}playvideo <música> — vídeo da música
-${p}mp3 — áudio do YouTube
-${p}youtube <link> — vídeo do YouTube
-${p}spotify <música> — prévia da música
+
+${p}play
+${p}playvideo
+${p}mp3
+${p}youtube
+${p}spotify
 
 ━━━━━━━━━━━━━━━
 
 📱 *REDES SOCIAIS*
-${p}tiktok <link> — vídeo do TikTok
-${p}tiktokmp3 <link> — áudio do TikTok
-${p}instagram <link> — vídeo do Instagram
-${p}twitter <link> — vídeo do X
+
+${p}tiktok
+${p}tiktokmp3
+${p}instagram
+${p}twitter
 
 ━━━━━━━━━━━━━━━
 
 📁 *ARQUIVOS*
-${p}gdrive <link> — link do Drive
-${p}mediafire <link> — link do MediaFire
+
+${p}gdrive
+${p}mediafire
 
 ━━━━━━━━━━━━━━━
 
 🌐 *QUALQUER SITE*
-${p}baixar <link> — baixar de qualquer site
-${p}facebook <link> — vídeo do Facebook
-${p}kwai <link> — vídeo do Kwai
-${p}soundcloud <link> — baixar música
-${p}wallpaper [tema] — wallpaper HD/4K
 
+${p}baixar
+${p}facebook
+${p}kwai
+${p}soundcloud
+${p}wallpaper
 
 ━━━━━━━━━━━━━━━
 
 ⬇️ *BAIXAR DIRETO*
-${p}baixaraudio — áudio de link
-${p}baixarvideo — vídeo de link
-${p}capa — capa do álbum
-${p}infoalbum — info do álbum
-${p}buscarmusica — buscar música
+
+${p}baixaraudio
+${p}baixarvideo
+${p}capa
+${p}infoalbum
+${p}buscarmusica
+
+
+━━━━━━━━━━━━━━━
+
+🎸 *MÚSICA*
+
+${p}cifra
+
+━━━━━━━━━━━━━━━
+
+📱 *MAIS REDES SOCIAIS*
+
+${p}threads
+${p}reddit
+${p}twitch
+${p}likee
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

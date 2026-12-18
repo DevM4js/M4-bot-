@@ -95,4 +95,60 @@ function mesmoNumeroDigitos(a, b) {
   return false;
 }
 
-module.exports = { idDoRemetente, normalizarJid, digitosDe, chaveNumero, mesmoNumeroDigitos };
+// Todos os IDs conhecidos de quem mandou a mensagem (telefone
+// e/ou LID): participant, participantAlt e remoteJidAlt.
+function idsDoRemetente(msg, sock) {
+  const ids = new Set();
+  const principal = idDoRemetente(msg, sock);
+  if (principal) ids.add(principal);
+  const key = (msg && msg.key) || {};
+  for (const campo of [key.participant, key.participantAlt, key.remoteJidAlt]) {
+    const n = normalizarJid(campo);
+    if (n) ids.add(n);
+  }
+  if (!key.fromMe) {
+    const doChat = normalizarJid(key.remoteJid);
+    if (doChat) ids.add(doChat);
+  }
+  return [...ids];
+}
+// Mesma pessoa? LID so bate exato; telefone bate com/sem 55 e
+// com/sem nono digito. Comparar so digitos de um ID unico foi o
+// bug da eleicao: convite salvo como LID, escolha vindo como
+// telefone (ou o contrario) e o convidado era recusado.
+function mesmoUsuario(idsA, idsB) {
+  for (const a of idsA || []) {
+    const na = normalizarJid(a);
+    if (!na) continue;
+    for (const b of idsB || []) {
+      const nb = normalizarJid(b);
+      if (!nb) continue;
+      if (na === nb) return true;
+      if (ehTelefone(na) && ehTelefone(nb)
+        && mesmoNumeroDigitos(digitosDe(na), digitosDe(nb))) return true;
+    }
+  }
+  return false;
+}
+// Expande IDs com o par LID<->telefone ja aprendido de mensagens
+// reais (mesmo arquivo do AFK) e aprende pares novos da lista.
+function expandirIds(ids) {
+  const saida = new Set((ids || []).map(normalizarJid).filter(Boolean));
+  try {
+    const db = require('./db');
+    const alias = db.read('afk-alias.json', {});
+    const telefone = [...saida].find(ehTelefone);
+    const lid = [...saida].find(i => i.endsWith('@lid'));
+    if (telefone && lid && (alias[lid] !== telefone || alias[telefone] !== lid)) {
+      alias[lid] = telefone; alias[telefone] = lid;
+      try { db.write('afk-alias.json', alias); } catch (e) {}
+    }
+    for (const id of [...saida]) {
+      const par = normalizarJid(alias[id]);
+      if (par) saida.add(par);
+    }
+  } catch (e) { /* sem alias, valem os IDs da mensagem */ }
+  return [...saida];
+}
+
+module.exports = { idDoRemetente, normalizarJid, digitosDe, chaveNumero, mesmoNumeroDigitos, idsDoRemetente, mesmoUsuario, expandirIds };

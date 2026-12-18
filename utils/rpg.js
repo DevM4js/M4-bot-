@@ -4,7 +4,7 @@
 // loja de armas/armaduras, equipamentos, chefões (boss) e HP.
 // Tudo salvo em database/rpg.json (runtime, fora do zip).
 const db = require('./db');
-const { idDoRemetente, normalizarJid } = require('./identidade');
+const { idDoRemetente, normalizarJid, digitosDe, mesmoNumeroDigitos } = require('./identidade');
 
 // ---- Catalogo da loja ----
 // id curto pra usar no $comprar/$equipar. Os ids antigos (espada,
@@ -473,6 +473,13 @@ function preencher(u){
   if(!u.buffs || typeof u.buffs!=='object') u.buffs={};
   if(!u.durabilidade || typeof u.durabilidade!=='object') u.durabilidade={};
   if(typeof u.banco!=='number') u.banco=0;
+  if(typeof u.energia!=='number') u.energia=100;
+  if(!u.encantamentos || typeof u.encantamentos!=='object') u.encantamentos={};
+  if(!u.habilidades || typeof u.habilidades!=='object') u.habilidades={};
+  if(typeof u.karma!=='number') u.karma=0;
+  if(typeof u.prestigio!=='number') u.prestigio=0;
+  if(!Array.isArray(u.pets)) u.pets=[];
+  if(!u.streak || typeof u.streak!=='object') u.streak={dias:0,ultimoDia:''};
   sanearSaldo(u);
   const agora=Date.now();
   if(u.ultimaRegen && u.vida<vidaMax(u)){
@@ -497,36 +504,111 @@ function esquivaTotal(u){
   return 10 + somaEquipados(u,'esquiva');
 }
 
+// ---- Identidade da conta (LID x telefone) ----
+// BUG QUE ISSO CORRIGE: a conta nascia num formato de ID (telefone,
+// resolvido no $criarconta) e comandos antigos procuravam pelo
+// participant cru (LID com sufixo de aparelho, ou o JID do grupo
+// quando o participant vinha vazio) — a pessoa criava a conta e
+// metade do RPG dizia "cria sua conta primeiro". Agora get/save
+// canonizam o ID, aprendem o par LID<->telefone em
+// database/rpg-alias.json e migram conta legada pro ID canonico,
+// entao a mesma pessoa resolve igual em todos os comandos.
+function lerAliases(){
+  const d = db.read('rpg-alias.json', {});
+  return d && typeof d==='object' && !Array.isArray(d) ? d : {};
+}
+function registrarAliases(candidatos, canonico){
+  if(!canonico) return;
+  const aliases = lerAliases();
+  let mudou = false;
+  for(const c of candidatos||[]){
+    const n = normalizarJid(c);
+    if(n && n!==canonico && aliases[n]!==canonico){ aliases[n]=canonico; mudou=true; }
+  }
+  if(mudou) db.write('rpg-alias.json', aliases);
+}
+// Chave onde a conta da pessoa mora (ou moraria): alias aprendido,
+// chave exata, chave normalizada, ou variante do mesmo numero
+// (com/sem 55, com/sem nono digito) ja salva.
+function chaveCanonica(id, all){
+  const normal = normalizarJid(id);
+  if(!normal) return null;
+  const aliases = lerAliases();
+  if(aliases[normal]) return aliases[normal];
+  if(all && all[normal]) return normal;
+  if(all && normal.endsWith('@s.whatsapp.net')){
+    const variante = Object.keys(all).find(k =>
+      k.endsWith('@s.whatsapp.net') && mesmoNumeroDigitos(digitosDe(k), digitosDe(normal)));
+    if(variante) return variante;
+  }
+  return normal;
+}
 function get(id) {
   const all = db.read('rpg.json', {});
-  return all[id] ? preencher(all[id]) : null;
+  const chave = chaveCanonica(id, all);
+  return chave && all[chave] ? preencher(all[chave]) : null;
 }
 function save(id, user) {
   const all = db.read('rpg.json', {});
-  all[id] = sanearSaldo(preencher(user)); db.write('rpg.json', all);
+  const chave = chaveCanonica(id, all);
+  if(!chave) return;
+  // Migra conta legada: apaga duplicata em variante/alias do mesmo
+  // dono pra nao divergir duas contas da mesma pessoa.
+  const aliases = lerAliases();
+  for(const k of Object.keys(all)){
+    if(k===chave) continue;
+    const mesmaPessoa = aliases[normalizarJid(k)||k]===chave
+      || (k.endsWith('@s.whatsapp.net') && chave.endsWith('@s.whatsapp.net')
+          && mesmoNumeroDigitos(digitosDe(k), digitosDe(chave)));
+    if(mesmaPessoa) delete all[k];
+  }
+  all[chave] = sanearSaldo(preencher(user)); db.write('rpg.json', all);
 }
 // Acha a conta de quem mandou tentando todos os formatos de ID
 // (telefone, LID, participantAlt...): a conta pode ter sido criada
-// num formato e o comando chegar no outro.
+// num formato e o comando chegar no outro. Aprende o par de IDs
+// pra comandos que so recebem um formato tambem acharem a conta.
 function resolverConta(msg, sock){
   const key=(msg&&msg.key)||{};
   const candidatos=[idDoRemetente(msg,sock), key.participant, key.participantAlt, key.remoteJidAlt, key.remoteJid]
     .map(normalizarJid).filter(Boolean);
   const unicos=[...new Set(candidatos)];
-  for(const id of unicos){ const u=get(id); if(u) return {id,u}; }
-  return {id:unicos[0]||null, u:null};
+  const all = db.read('rpg.json', {});
+  for(const id of unicos){
+    const chave = chaveCanonica(id, all);
+    if(chave && all[chave]){
+      registrarAliases(unicos, chave);
+      return {id:chave, u:preencher(all[chave])};
+    }
+  }
+  const id = unicos.find(x=>x.endsWith('@s.whatsapp.net')) || unicos[0] || null;
+  if(id) registrarAliases(unicos, id);
+  return {id, u:null};
+}
+// Acha a conta de outra pessoa pelos IDs conhecidos dela, sem criar.
+function contaDeIds(ids){
+  const lista=[...new Set((ids||[]).map(normalizarJid).filter(Boolean))];
+  const all = db.read('rpg.json', {});
+  for(const id of lista){
+    const chave = chaveCanonica(id, all);
+    if(chave && all[chave]){
+      registrarAliases(lista, chave);
+      return {id:chave, u:preencher(all[chave])};
+    }
+  }
+  return {id:lista.find(x=>x.endsWith('@s.whatsapp.net'))||lista[0]||null, u:null};
 }
 // Acha a conta de outra pessoa (dono dando dinheiro): tenta os IDs
 // resolvidos dela; se nao tiver conta, cria uma no ID principal.
 function contaDaPessoa(ids, nome){
-  const lista=(ids||[]).map(normalizarJid).filter(Boolean);
-  for(const id of lista){ const u=get(id); if(u) return {id,u,criada:false}; }
-  const id=lista.find(x=>x.endsWith('@s.whatsapp.net'))||lista[0];
-  if(!id) return {id:null,u:null,criada:false};
-  return {id, u:criar(id, nome||'Jogador'), criada:true};
+  const achada = contaDeIds(ids);
+  if(achada.u) return {...achada, criada:false};
+  if(!achada.id) return {id:null,u:null,criada:false};
+  registrarAliases(ids, achada.id);
+  return {id:achada.id, u:criar(achada.id, nome||'Jogador'), criada:true};
 }
 function criar(id, nome) {
-  const u = { nome, level:1, xp:0, moedas:100, vida:100, energia:100, inventario:[], equipado:{}, vitorias:0, derrotas:0, ultimoTrabalho:0, ultimaRegen:Date.now() };
+  const u = { nome, level:1, xp:0, moedas:100, banco:0, vida:100, energia:100, inventario:[], equipado:{}, vitorias:0, derrotas:0, ultimoTrabalho:0, ultimaRegen:Date.now(), buffs:{}, durabilidade:{}, encantamentos:{}, habilidades:{}, karma:0, prestigio:0, pets:[], streak:{dias:0,ultimoDia:''} };
   save(id,u); return u;
 }
 function addXP(id, xp) {
@@ -555,4 +637,4 @@ module.exports = { get, save, criar, addXP, rank, rankOuro, marcarMissao,
   ITENS, BOSSES, BOSS_COOLDOWN_MS, acharItem, itemPorId,
   vidaMax, preencher, danoTotal, defesaTotal, criticoTotal, esquivaTotal,
   slotDoItem, ehEquipavel, poderItem, descricaoItem, buffsAtivos, itensEquipados,
-  resolverConta, contaDaPessoa, SALDO_MAX, tetoSaldo, saldoTotal, sanearSaldo, creditar, avisoTeto, MINERIOS, minerioPorId, acharMinerio, durabilidadeMax, durabilidadeAtual, itemQuebrado, textoDurabilidade, materialReparo, custoReparo, gastarDurabilidade, avisoQuebrados, HABILIDADES, nivelHabilidade, ganharHabilidade, topHabilidades, registrarStreak, PRESTIGIO_NIVEL_MIN, conquistasDe, poderTotal, CLASSES_RPG, RECEITAS_FORJA, ENCANTAMENTO_MAX, nivelEncantamento, bonusEncantamento, custoEncantar };
+  resolverConta, contaDaPessoa, contaDeIds, SALDO_MAX, tetoSaldo, saldoTotal, sanearSaldo, creditar, avisoTeto, MINERIOS, minerioPorId, acharMinerio, durabilidadeMax, durabilidadeAtual, itemQuebrado, textoDurabilidade, materialReparo, custoReparo, gastarDurabilidade, avisoQuebrados, HABILIDADES, nivelHabilidade, ganharHabilidade, topHabilidades, registrarStreak, PRESTIGIO_NIVEL_MIN, conquistasDe, poderTotal, CLASSES_RPG, RECEITAS_FORJA, ENCANTAMENTO_MAX, nivelEncantamento, bonusEncantamento, custoEncantar };

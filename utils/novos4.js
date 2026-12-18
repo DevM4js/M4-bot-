@@ -675,31 +675,66 @@ const montaria = progressao('🐎', 'montaria', 'SUA MONTARIA', [
 ]);
 
 // ---------- Download ----------
+// Sem link, vira busca pelo nome no YouTube (igual $play/$playvideo).
+async function buscarYoutube(q, maxSegundos) {
+  try {
+    const yts = require('yt-search');
+    const s = await Promise.race([yts(q), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+    return (s.videos || []).filter(v => v && v.url && (!maxSegundos || (v.seconds || 0) <= maxSegundos)).slice(0, 5);
+  } catch (e) { return []; }
+}
 async function baixaraudio(sock, msg, args) {
-  const url = (args[0] || '').trim();
-  if (!/^https?:\/\//i.test(url)) { await responder(sock, jid(msg), msg, 'Use: $baixaraudio <link>\nEx: $baixaraudio https://youtu.be/...'); return; }
+  const entrada = (args || []).join(' ').trim();
+  if (!entrada) { await responder(sock, jid(msg), msg, 'Use: $baixaraudio <link ou nome da música>\nEx: $baixaraudio https://youtu.be/...'); return; }
   await responder(sock, jid(msg), msg, vida.esperaMusica());
-  let buf = null;
-  if (youtube.urlValida(url)) buf = await youtube.baixarAudio(url);
-  if (!buf) {
-    const r = await youtube.baixarGenerico(url).catch(() => null);
-    if (r && r.tipo === 'audio') buf = r.buf;
+  let audio = null; let titulo = '';
+  if (/^https?:\/\//i.test(entrada)) {
+    const url = entrada.split(/\s+/)[0];
+    const [a, info] = await Promise.all([
+      (youtube.urlValida(url) ? youtube.baixarAudioInfo(url) : Promise.resolve(null)).catch(() => null),
+      youtube.infoMidia(url).catch(() => null),
+    ]);
+    audio = a; titulo = (info && info.titulo) || '';
+    if (!audio) {
+      const r = await youtube.baixarGenerico(url, { modo: 'audio' }).catch(() => null);
+      if (r && r.tipo === 'audio') audio = r;
+    }
+  } else {
+    for (const v of await buscarYoutube(entrada, 900)) {
+      audio = await youtube.baixarAudioInfo(v.url).catch(() => null);
+      if (audio && audio.segundos >= 1) { titulo = v.title || ''; break; }
+    }
   }
-  if (!buf) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar o áudio desse link 😅 Confere se o link é público.')); return; }
-  await sock.sendMessage(jid(msg), { audio: buf, mimetype: 'audio/mp4', ptt: false }, { quoted: msg });
+  if (!audio) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar esse áudio 😅 Confere se o link é público ou tenta outro nome.')); return; }
+  const nomeArq = (titulo || 'audio').replace(/[\\/:*?"<>|]/g, '').slice(0, 80);
+  await sock.sendMessage(jid(msg), { audio: audio.buf, mimetype: audio.mimetype || 'audio/mp4', ptt: false, fileName: `${nomeArq}.${audio.ext || 'm4a'}`, seconds: Math.max(1, Math.round(audio.segundos || 1)) }, { quoted: msg });
+  if (titulo) await responder(sock, jid(msg), msg, `🎵 *${titulo}*\n⏱️ Duração: ${youtube.fmtDuracao(audio.segundos)}\n${SEP}\n📥 Baixado pelo M4 BOT!`);
 }
 async function baixarvideo(sock, msg, args) {
-  const url = (args[0] || '').trim();
-  if (!/^https?:\/\//i.test(url)) { await responder(sock, jid(msg), msg, 'Use: $baixarvideo <link>\nEx: $baixarvideo https://youtu.be/...'); return; }
+  const entrada = (args || []).join(' ').trim();
+  if (!entrada) { await responder(sock, jid(msg), msg, 'Use: $baixarvideo <link ou nome do vídeo>\nEx: $baixarvideo https://youtu.be/...'); return; }
   await responder(sock, jid(msg), msg, vida.espera('seu vídeo'));
-  let buf = null;
-  if (youtube.urlValida(url)) buf = await youtube.baixarVideo(url);
-  if (!buf) {
-    const r = await youtube.baixarGenerico(url).catch(() => null);
-    if (r && r.tipo === 'video') buf = r.buf;
+  let video = null; let titulo = '';
+  if (/^https?:\/\//i.test(entrada)) {
+    const url = entrada.split(/\s+/)[0];
+    const [v, info] = await Promise.all([
+      (youtube.urlValida(url) ? youtube.baixarVideoInfo(url) : Promise.resolve(null)).catch(() => null),
+      youtube.infoMidia(url).catch(() => null),
+    ]);
+    video = v; titulo = (info && info.titulo) || '';
+    if (!video) {
+      const r = await youtube.baixarGenerico(url, { modo: 'video' }).catch(() => null);
+      if (r && r.tipo === 'video') video = r;
+    }
+  } else {
+    for (const v of await buscarYoutube(entrada, 600)) {
+      video = await youtube.baixarVideoInfo(v.url).catch(() => null);
+      if (video && video.segundos >= 0.5) { titulo = v.title || ''; break; }
+    }
   }
-  if (!buf) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar o vídeo desse link 😅 Confere se o link é público.')); return; }
-  await sock.sendMessage(jid(msg), { video: buf, mimetype: 'video/mp4', caption: '🎬 Tá na mão! Baixado pelo M4 BOT' }, { quoted: msg });
+  if (!video) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar esse vídeo 😅 Confere se o link é público ou tenta outro nome.')); return; }
+  const legenda = [titulo ? `🎬 *${titulo.slice(0, 200)}*` : '🎬 Tá na mão!', `⏱️ Duração: ${youtube.fmtDuracao(video.segundos)}`, SEP, '📥 Baixado pelo M4 BOT!'].join('\n');
+  await sock.sendMessage(jid(msg), { video: video.buf, mimetype: 'video/mp4', caption: legenda }, { quoted: msg });
 }
 async function buscarItunes(q, limite) {
   const r = await axios.get('https://itunes.apple.com/search', { params: { term: q, media: 'music', limit: limite || 1 }, timeout: 12000 });
@@ -732,8 +767,8 @@ async function buscarmusica(sock, msg, args) {
   try {
     const lista = await buscarItunes(q, 5);
     if (!lista.length) throw new Error('vazio');
-    const linhas = lista.map((m, i) => `${i + 1}. *${m.trackName}* — ${m.artistName}`);
-    await responder(sock, jid(msg), msg, `🎵 *RESULTADOS*\n${SEP}\n${linhas.join('\n')}\n\nBaixa com $play <nome>`);
+    const linhas = lista.map((m, i) => `${i + 1}. *${m.trackName}* — ${m.artistName}${m.trackTimeMillis ? ` (${youtube.fmtDuracao(m.trackTimeMillis / 1000)})` : ''}`);
+    await responder(sock, jid(msg), msg, `🎵 *RESULTADOS*\n${SEP}\n${linhas.join('\n')}\n\nBaixa com $play <nome> ou $spotify <nome>`);
   } catch (e) { await responder(sock, jid(msg), msg, vida.erro('Não achei música com esse nome 😅')); }
 }
 
@@ -760,8 +795,8 @@ async function guardAdmin(sock, msg) {
   const gid = jid(msg);
   if (!gid.endsWith('@g.us')) { await responder(sock, gid, msg, 'Use dentro de um grupo.'); return null; }
   const id = idDoRemetente(msg, sock);
-  if (!grupo.ehDono(msg) && !(id && await grupo.ehAdmin(sock, gid, id))) {
-    await responder(sock, gid, msg, 'Só ADM ou o dono pode usar isso. 🛡️');
+  if (!grupo.ehDono(msg, sock) && !(id && await grupo.ehAdmin(sock, gid, id))) {
+    await responder(sock, gid, msg, '🔒 Só ADM do grupo (ou o dono) pode usar isso 🛡️');
     return null;
   }
   return gid;

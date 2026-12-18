@@ -1,9 +1,54 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
+// $tiktok <link>: API tikwm primeiro (play/wmplay/hdplay), se ela
+// cair ou o CDN recusar, reserva pelo yt-dlp ($baixar). Só sai
+// vídeo normalizado/validado; falhou tudo, erro bonito.
 const { responder } = require('../utils/header');
-const apis=require('../utils/apis');
-const vida=require('../utils/vida');
-const axios=require('axios');
-const {baixarENormalizar}=require('../utils/video');
-module.exports={name:'tiktok',aliases:['tt'],description:'Baixa video do TikTok (API gratis tikwm)',
- async run(sock,msg,args){ const url=args[0]; if(!url||!url.includes('tiktok')){ await responder(sock,msg.key.remoteJid,msg,'Use: $tiktok <link do TikTok>'); return; } await responder(sock,msg.key.remoteJid,msg,vida.espera('seu vídeo')); try{ const r=await axios.get(`${apis.get('tiktok')}/api/?url=${encodeURIComponent(url)}`,{timeout:15000}); const d=r.data?.data; if(!d?.play){ await responder(sock,msg.key.remoteJid,msg,vida.erro('baixar esse TikTok.')); return; } const video=await baixarENormalizar(d.play); await sock.sendMessage(msg.key.remoteJid,{video:video||{url:d.play},mimetype:'video/mp4',caption:`🎵 ${d.title||'TikTok'}`},{quoted:msg}); }catch(e){ await responder(sock,msg.key.remoteJid,msg,vida.erro('baixar esse TikTok agora.')); } } };
+const apis = require('../utils/apis');
+const vida = require('../utils/vida');
+const axios = require('axios');
+const { baixarENormalizar } = require('../utils/video');
+const { baixarGenerico, fmtDuracao } = require('../utils/youtube');
+
+module.exports = { name: 'tiktok', aliases: ['tt'], description: 'Baixa video do TikTok: $tiktok <link>',
+ async run(sock, msg, args) {
+  const jid = msg.key.remoteJid;
+  const url = (args || []).find(a => /^https?:\/\//i.test(a)) || '';
+  if (!url || !/tiktok\.com/i.test(url)) { await responder(sock, jid, msg, 'Use: $tiktok <link do TikTok>'); return; }
+  await responder(sock, jid, msg, vida.espera('seu vídeo'));
+  let titulo = 'TikTok'; let autor = ''; let duracao = 0; let musica = '';
+  const legenda = () => [
+    `🎵 *${String(titulo).slice(0, 200)}*`,
+    autor ? `👤 ${autor}` : '',
+    musica ? `🎧 Som: ${musica}` : '',
+    duracao ? `⏱️ Duração: ${fmtDuracao(duracao)}` : '',
+    vida.SEP, '📥 Baixado pelo M4 BOT!',
+  ].filter(Boolean).join('\n');
+  try {
+    const r = await axios.get(`${apis.get('tiktok')}/api/?url=${encodeURIComponent(url)}`, { timeout: 20000 });
+    const d = r.data && r.data.data;
+    if (d) {
+      titulo = d.title || titulo;
+      autor = (d.author && (d.author.nickname || d.author.unique_id)) || '';
+      duracao = Number(d.duration) || 0;
+      musica = (d.music_info && d.music_info.title) || '';
+      for (const link of [d.play, d.wmplay, d.hdplay].filter(Boolean)) {
+        const video = await baixarENormalizar(link, 60000, 'https://www.tiktok.com/');
+        if (video) {
+          await sock.sendMessage(jid, { video, mimetype: 'video/mp4', caption: legenda() }, { quoted: msg });
+          return;
+        }
+      }
+    }
+  } catch (e) { console.log('⚠️ $tiktok: API tikwm falhou, tentando yt-dlp:', e.message); }
+  // Reserva: yt-dlp direto no link (link curto vm./vt. também).
+  try {
+    const r = await baixarGenerico(url, { modo: 'video' });
+    if (r && r.tipo === 'video') {
+      if (!duracao) duracao = r.segundos || 0;
+      await sock.sendMessage(jid, { video: r.buf, mimetype: 'video/mp4', caption: legenda() }, { quoted: msg });
+      return;
+    }
+  } catch (e) {}
+  await responder(sock, jid, msg, vida.erro('baixar esse TikTok agora. 😅\nConfere se o link tá certo e se o vídeo é público (privado não baixa).'));
+ } };

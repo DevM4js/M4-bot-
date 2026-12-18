@@ -221,16 +221,27 @@ function medalha(posicao) {
 
 function textoDoRank(rank, linhas) {
   const def = RANKS[rank];
-  const corpo = linhas.map((linha, i) => {
+  // Cada pessoa num bloco claro e espacado, top 1 em cima do
+  // top 2, sem apertar tudo numa linha so.
+  const blocos = linhas.map((linha, i) => {
     const mencao = '@' + digitosDe(linha.mencao);
+    const cabeca = `${medalha(i)} *${i + 1}º LUGAR*\n${mencao}`;
     if (def.tipo === 'ativo') {
-      return `${medalha(i)} ${mencao} — 💬 *${fmt(linha.stats.mensagens)} msgs* • 🤖 ${fmt(linha.stats.comandos)} comandos • 🎨 ${fmt(linha.stats.figurinhas)} figurinhas • *${linha.percentual}%*`;
+      return cabeca +
+        `\n💬 Mensagens: *${fmt(linha.stats.mensagens)}*` +
+        `\n🤖 Comandos: *${fmt(linha.stats.comandos)}*` +
+        `\n🎨 Figurinhas: *${fmt(linha.stats.figurinhas)}*` +
+        `\n📊 Atividade: *${linha.percentual}%*`;
     }
     if (def.tipo === 'legal') {
-      return `${medalha(i)} ${mencao} — *${linha.percentual}% legal* • ⭐ ${fmt(linha.reputacao)} rep • ${fmt(linha.stats.comandos)} comandos`;
+      return cabeca +
+        `\n😎 Legal: *${linha.percentual}%*` +
+        `\n⭐ Reputação: *${fmt(linha.reputacao)}*` +
+        `\n🤖 Comandos: *${fmt(linha.stats.comandos)}*`;
     }
-    return `${medalha(i)} ${mencao} — *${linha.percentual}%*`;
-  }).join('\n');
+    return cabeca + `\n📊 *${linha.percentual}%*`;
+  });
+  const corpo = blocos.join('\n\n');
   const semMovimento = def.tipo !== 'zoeira' && linhas.every(l => l.pontos <= 0)
     ? '\n\n😅 Ainda ninguém pontuou aqui. Bora movimentar o grupo!'
     : '';

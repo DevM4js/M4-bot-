@@ -15,12 +15,13 @@ comandos exclusivos.
 ━━━━━━━━━━━━━━━
 
 💎 *COMANDOS VIP*
-${p}premium — ver seu VIP
-${p}menu18 — menu +18 inteiro 👑
-${p}vipbot @pessoa — VIP em todos os grupos
-${p}vipgp @pessoa — VIP só neste grupo
-${p}addpremium @pessoa — dar VIP geral
-${p}removepremium @pessoa — tirar VIP geral
+
+${p}premium
+${p}menu18
+${p}vipbot
+${p}vipgp
+${p}addpremium
+${p}removepremium
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`;
 }

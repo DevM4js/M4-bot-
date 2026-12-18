@@ -1,164 +1,317 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Menu refeito: espacado, com separador e linha pulada entre as
-// partes, descricao curta pra nao quebrar na tela do celular.
+// Menu limpo: secoes com divisoria e linha pulada, so o nome
+// do comando em cada linha, facil de ler no celular.
 const config = require('../config');
 function texto(){ const p=config.prefix; return `╭━━━『 ⚔️ MENU RPG 』━━━╮
 
 Pra começar: ${p}criarconta
 
 👤 *SEU PERFIL*
-${p}criarconta — criar conta RPG
-${p}perfil @pessoa — foto, mensagens e dias no grupo
-${p}statusrpg — perfil RPG completo
-${p}saldo — carteira (roubável) e conta (protegida)
-${p}inventario — seus itens
-${p}conquistas — suas conquistas
-${p}nivel — patente (nível do bot, por mensagens)
-${p}rank — top jogadores
+
+${p}criarconta
+${p}perfil
+${p}statusrpg
+${p}saldo
+${p}inventario
+${p}conquistas
+${p}nivel
+${p}rank
 
 ━━━━━━━━━━━━━━━
 
 💰 *GANHAR MOEDAS*
-${p}trabalhar — trabalhar por moedas
-${p}diario — recompensa diária
-${p}minerar — minerar minérios com picareta
-${p}mercador — vender minérios por moedas
-${p}pescar — pescar moedas
-${p}colher — colher plantas/ervas pro mercador
-${p}missoes — missões diárias com recompensa
-${p}cacar — caçar moedas
-${p}coletar — coletar moedas
-${p}treinar — treinar e ganhar XP
+
+${p}trabalhar
+${p}diario
+${p}minerar
+${p}mercador
+${p}pescar
+${p}colher
+${p}missoes
+${p}cacar
+${p}coletar
+${p}treinar
 
 ━━━━━━━━━━━━━━━
 
 🛒 *LOJA, BANCO E TRANSFERÊNCIAS*
-${p}loja — armas, armaduras, acessórios e poções
-${p}comprar <item> — comprar item
-${p}equipar <nome> — equipar pelo nome (ex: bota de ouro)
-${p}equipamentos — seus equipamentos e poder
-${p}forjar — forjar com minérios
-${p}encantar <item> — encantar equipamento
-${p}reparar <item> — reparar item gasto
-${p}usar <item> — usar poção/elixir (efeito na luta)
-${p}inventario — seus itens equipados
-${p}vender <item> — vender item
-${p}depositar <valor> — carteira → conta (protege do roubo)
-${p}sacar <valor> — conta → carteira
-${p}pix @pessoa — transferir moedas
-${p}doar @pessoa — doar moedas
-${p}presente @pessoa — presentear moedas
+
+${p}loja
+${p}comprar
+${p}equipar
+${p}equipamentos
+${p}forjar
+${p}encantar
+${p}reparar
+${p}usar
+${p}inventario
+${p}vender
+${p}depositar
+${p}sacar
+${p}pix
+${p}doar
+${p}presente
 
 ━━━━━━━━━━━━━━━
 
 🛡️ *CLASSE E PROFISSÃO*
-${p}classe — escolher classe
-${p}habilidade — habilidade especial
-${p}emprego — escolher emprego
+
+${p}classe
+${p}habilidade
+${p}emprego
 
 ━━━━━━━━━━━━━━━
 
 🗺️ *AVENTURA*
-${p}explorar — explorar o mundo
-${p}masmorra — entrar na masmorra
-${p}boss — lutar com chefão (moedas+XP)
-${p}bossrpg — chefões: HP, recompensa e nível ideal
-${p}curar — curar seu HP
-${p}prestigio — prestígio no nível RPG 30
-${p}bau — abrir baú
-${p}tesouro — caça ao tesouro
-${p}missoes — missões diárias
+
+${p}explorar
+${p}masmorra
+${p}boss
+${p}bossrpg
+${p}curar
+${p}prestigio
+${p}bau
+${p}tesouro
+${p}missoes
 
 ━━━━━━━━━━━━━━━
 
 ⚔️ *COMBATE E CRIME*
-${p}lutar @pessoa — luta de anime
-${p}duelo @pessoa — duelo valendo moedas
-${p}roubar @pessoa — roubar a carteira (5 min de espera)
-${p}crime — cometer crime
-${p}torneio — entrar no torneio
+
+${p}lutar
+${p}duelo
+${p}roubar
+${p}crime
+${p}torneio
 
 ━━━━━━━━━━━━━━━
 
 🎰 *CASSINO E INVESTIMENTO*
-${p}apostar <valor> — apostar moedas
-${p}slots — caça-níquel
-${p}blackjack — 21 contra o bot
-${p}loteria — sorteio de números
-${p}investir — investir moedas
+
+${p}apostar
+${p}slots
+${p}blackjack
+${p}loteria
+${p}investir
 
 ━━━━━━━━━━━━━━━
 
 🍳 *COZINHAR E CRIAR ITENS*
-${p}cozinhar — cozinhar comida
-${p}craftar — criar item
+
+${p}cozinhar
+${p}craftar
 
 ━━━━━━━━━━━━━━━
 
 🏰 *CLÃS*
-${p}clan — seu clã
+
+${p}clan
 
 ━━━━━━━━━━━━━━━
 
 ❤️ *SOCIAL E PETS*
-${p}casar @pessoa — casar no jogo
-${p}namorar @pessoa — namorar no jogo
-${p}divorciar — se separar
-${p}rep — reputação
-${p}toprep — ranking de reputação
-${p}pets — seus pets
-${p}adotar — adotar pet
-${p}alimentar <numero> — alimentar pet
+
+${p}namorar
+${p}casar
+${p}relacionamento
+${p}divorciar
+${p}terminar
+${p}rep
+${p}toprep
+${p}pets
+${p}adotar
+${p}alimentar
 
 ━━━━━━━━━━━━━━━
 
 🛡️ *OUTROS*
-${p}denunciar @pessoa — denunciar pros ADMs
+
+${p}denunciar
 
 ━━━━━━━━━━━━━━━
 
 🐾 *PETS E EMPRESA*
-${p}lojapet — loja de pets
-${p}venderpet <número> — vender pet
-${p}trocarpet @pessoa — trocar pet
-${p}empreender <nome> — abrir empresa
-${p}empresa — sua empresa
-${p}contratar — contratar funcionário
-${p}salario — receber salário
-${p}aposentar — se aposentar
+
+${p}lojapet
+${p}venderpet
+${p}trocarpet
+${p}empreender
+${p}empresa
+${p}contratar
+${p}salario
+${p}aposentar
 
 ━━━━━━━━━━━━━━━
 
 🚜 *FAZENDA E EVENTOS*
-${p}comprarterreno — comprar terreno
-${p}comprarfazenda — comprar fazenda
-${p}plantar — plantar na fazenda
-${p}colher — colher plantação
-${p}vendercolheita — vender colheita
-${p}loteriadiaria — loteria do dia
-${p}rifa — rifa do grupo
-${p}leilao — leilão do grupo
-${p}apostarcorrida — corrida de cavalos
 
+${p}comprarterreno
+${p}comprarfazenda
+${p}plantar
+${p}colher
+${p}vendercolheita
+${p}loteriadiaria
+${p}rifa
+${p}leilao
+${p}apostarcorrida
 
 ━━━━━━━━━━━━━━━
 
 🆕 *AVENTURA NOVA*
-${p}garimpar — garimpar ouro
-${p}lenhar — cortar madeira
-${p}pescaria — pescar no lago
-${p}cacada — caçar na floresta
-${p}ferreiro — trabalhar na forja
-${p}alquimia — misturar poções
-${p}pocao — comprar/usar poção
-${p}forjaritem — forjar item simples
-${p}mapa — mapa do reino
-${p}reino — seu reino
-${p}castelo — seu castelo
-${p}exercito — seu exército
-${p}dragao — seu dragão
-${p}montaria — sua montaria
+
+${p}garimpar
+${p}lenhar
+${p}pescaria
+${p}cacada
+${p}ferreiro
+${p}alquimia
+${p}pocao
+${p}forjaritem
+${p}mapa
+${p}reino
+${p}castelo
+${p}exercito
+${p}dragao
+${p}montaria
+
+
+━━━━━━━━━━━━━━━
+
+🎁 *RECOMPENSAS*
+
+${p}bonusdiario
+${p}semanal
+${p}mensal
+${p}raspadinha
+
+━━━━━━━━━━━━━━━
+
+🏦 *BANCO NOVO*
+
+${p}cofre
+${p}extrato
+${p}emprestimo
+${p}divida
+${p}pagar
+
+━━━━━━━━━━━━━━━
+
+💼 *TRABALHO NOVO*
+
+${p}promocao
+${p}ferias
+${p}horaextra
+
+━━━━━━━━━━━━━━━
+
+🐾 *PET NOVO*
+
+${p}banhopet
+${p}passearpet
+${p}treinapet
+${p}brincapet
+
+━━━━━━━━━━━━━━━
+
+⚔️ *AVENTURA NOVA 2*
+
+${p}arena
+${p}pvp
+${p}batalha
+${p}escavar
+${p}nadar
+${p}escalar
+${p}teleportar
+${p}magia
+${p}oraculo
+
+━━━━━━━━━━━━━━━
+
+🏰 *GUILDA E COMÉRCIO*
+
+${p}guilda
+${p}feira
+${p}troca
+${p}correio
+
+
+━━━━━━━━━━━━━━━
+
+🗺️ *MUNDO — LUGARES*
+
+${p}florestaencantada
+${p}desertosemfim
+${p}montanhagelada
+${p}vulcaoativo
+${p}ilhadeserta
+${p}cavernaescura
+${p}ruinasantigas
+${p}temploperdido
+${p}casteloabandonado
+${p}portomagico
+${p}feiramedieval
+${p}tavernacheia
+${p}bibliotecaantiga
+${p}torrearcana
+
+━━━━━━━━━━━━━━━
+
+👻 *MUNDO — MISTÉRIO*
+
+${p}naviofantasma
+${p}tremfantasma
+${p}mansaoassombrada
+${p}cemiterioantigo
+${p}pantanosombrio
+${p}cachoeiramagica
+${p}vilarejopequeno
+${p}capitaldoreino
+
+━━━━━━━━━━━━━━━
+
+✨ *MUNDO — EVENTOS E MAGIA*
+
+${p}luacheia
+${p}eclipsemagico
+${p}chuvameteoros
+${p}auroraboreal
+${p}mapatesouro
+${p}portalsecreto
+${p}espelhomagico
+${p}bolacristal
+
+━━━━━━━━━━━━━━━
+
+🏪 *NEGÓCIOS NOVOS*
+
+${p}estufa
+${p}galinheiro
+${p}aquario
+${p}padaria
+${p}pizzaria
+${p}barbearia
+${p}oficina
+${p}loterica
+${p}farmacia
+${p}petshop
+
+━━━━━━━━━━━━━━━
+
+🌱 *FAZENDA E CASA*
+
+${p}regar
+${p}adubar
+${p}comprarcasa
+${p}reformar
+
+━━━━━━━━━━━━━━━
+
+🚗 *GARAGEM*
+
+${p}comprarcarro
+${p}garagem
+${p}vendercarro
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }
 module.exports={texto};

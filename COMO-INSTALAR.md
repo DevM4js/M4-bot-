@@ -105,38 +105,37 @@ está pronto. Se der erro aqui, veja a seção **Se der erro** no final.
 
 ---
 
-## Passo 5 — Ligar o bot
+## Passo 5 — Ligar o bot (ele te guia sozinho)
 
 Cole isso:
 ```
 npm start
 ```
 
-Vai aparecer no terminal:
-```
-Como voce quer conectar?
-1: QR Code
-2: Codigo de pareamento
-Digite 1 ou 2:
-```
+Na **primeira vez**, o bot guia você no terminal, passo a passo.
+Você **não precisa editar nenhum arquivo na mão**:
 
-Digite **`2`** e aperte Enter.
-
-Por que `2` e não `1`? O QR Code precisa de outro aparelho
-para escanear a tela. Com um celular só, o código é o jeito certo.
-
-Depois ele vai pedir o número do bot:
 ```
-Digite o numero do BOT (com DDI, ex: 55xxxxxxxxxxx):
+👋 Primeira vez por aqui? Vou te guiar, e rapidinho.
+   Sao so 2 numeros. Eles ficam salvos so no seu aparelho (.env).
+
+PASSO 1 de 2 — Seu numero (o DONO do bot)
+   Digite o numero do DONO (ex: 4199999999):
+PASSO 2 de 2 — Numero do BOT
+   Digite o numero do BOT (ex: 4199999999):
 ```
 
-Digite o número do bot **com DDI**, por exemplo `55xxxxxxxxxxx`,
-e aperte Enter. Se o número já estiver no `.env`, ele não pergunta.
+1. Digite **o seu número** (o dono) e aperte Enter.
+2. Digite **o número do bot** (o WhatsApp que vai virar o bot;
+   pode ser o seu mesmo ou outro número) e aperte Enter.
+   Pode digitar curto, só com DDD (ex: `4199999999`), que o bot
+   completa o `55` sozinho. Se digitar só o número (ex: `99999999`),
+   ele pergunta o DDD.
+3. Ele pergunta como conectar. Só aperte **Enter** (código de
+   pareamento, o jeito certo com um celular só).
 
-Pode digitar curto também: só com DDD (ex: `4199999999`) que o bot
-completa o `55` sozinho. Se digitar só o número (ex: `99999999`),
-ele pergunta o DDD. Qualquer número de WhatsApp serve, não precisa
-ser o número do dono.
+Os dois números são gravados sozinhos no arquivo `.env` do seu
+aparelho. Nas próximas vezes ele não pergunta mais nada.
 
 Vai aparecer um código no terminal, tipo:
 ```
@@ -144,12 +143,12 @@ CODIGO DE PAREAMENTO: ABCD-1234
 ```
 
 Agora, **sem fechar o Termux**, pegue o celular com o WhatsApp
-**desse número** e faça:
+**do número do bot** e faça:
 **Configurações > Aparelhos conectados > Conectar com número de telefone**
 e digite o código que apareceu no terminal.
 
 Use o código **que apareceu por último** e digite **na hora**:
-o código expira rápido e o bot não gera outro sozinho.
+o código expira rápido.
 
 Quando conectar, vai aparecer:
 ```

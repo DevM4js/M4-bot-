@@ -2,3 +2,7 @@ node_modules/
 session/
 .env
 *.log
+database/*.json
+database/backup-atualizacao/
+database/bemvindo_fotos/
+database/menu_foto.jpg

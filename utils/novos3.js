@@ -10,12 +10,15 @@ const db = require('./db');
 const grupo = require('./grupo');
 const atividade = require('./atividade');
 const { responder } = require('./header');
-const { baixarGenerico } = require('./youtube');
+const { baixarGenerico, infoMidia, fmtDuracao } = require('./youtube');
 
 const SEP = vida.SEP;
 const sorteia = vida.sorteia;
+const { idDoRemetente } = require('./identidade');
 function jid(msg) { return msg.key.remoteJid; }
-function remetente(msg) { return msg.key.participant || msg.key.remoteJid; }
+// Remetente resolvido (telefone/LID, nunca o JID do grupo):
+// o participant cru quebrava a conta RPG de quem criou a conta.
+function remetente(msg, sock) { return idDoRemetente(msg, sock) || msg.key.remoteJid; }
 function nome(msg) { return msg.pushName || 'amigo(a)'; }
 function mencionados(msg) {
   const ctx = msg.message && msg.message.extendedTextMessage && msg.message.extendedTextMessage.contextInfo;
@@ -26,16 +29,16 @@ async function dizer(sock, msg, texto, mentions) {
   if (mentions && mentions.length) return sock.sendMessage(jid(msg), { text: texto, mentions }, { quoted: msg });
   return responder(sock, jid(msg), msg, texto);
 }
-function conta(msg) { return rpg.get(remetente(msg)); }
+function conta(msg, sock) { return rpg.resolverConta(msg, sock).u; }
 async function semConta(sock, msg) {
   await dizer(sock, msg, sorteia(['Cria sua conta primeiro com $criarconta ⚔️', 'Opa, você ainda não tem conta! Cria com $criarconta 😄']));
 }
 // Guard de ADM: grupo + (admin ou dono). Devolve true se pode seguir.
 async function soAdmin(sock, msg, precisaBotAdmin) {
   if (!jid(msg).endsWith('@g.us')) { await dizer(sock, msg, 'Use dentro de um grupo. 👥'); return false; }
-  const eu = remetente(msg);
-  if (!grupo.ehDono(msg) && !(await grupo.ehAdmin(sock, jid(msg), eu))) {
-    await dizer(sock, msg, 'Só ADM pode usar esse comando. 🛡️'); return false;
+  const eu = remetente(msg, sock);
+  if (!grupo.ehDono(msg, sock) && !(await grupo.ehAdmin(sock, jid(msg), eu))) {
+    await dizer(sock, msg, '🔒 Só ADM do grupo (ou o dono) pode usar esse comando 🛡️'); return false;
   }
   if (precisaBotAdmin && !(await grupo.botEhAdmin(sock, jid(msg)))) {
     await dizer(sock, msg, 'Preciso ser ADM do grupo pra fazer isso. Me promove aí! 🙏'); return false;
@@ -43,12 +46,12 @@ async function soAdmin(sock, msg, precisaBotAdmin) {
   return true;
 }
 async function soDono(sock, msg) {
-  if (!grupo.ehDono(msg)) { await dizer(sock, msg, 'Esse comando é só do dono do bot. 👑'); return false; }
+  if (!grupo.ehDono(msg, sock)) { await dizer(sock, msg, '🔒 Esse comando é só do dono do bot 👑'); return false; }
   return true;
 }
 
 // ---------- DOWNLOAD ----------
-async function baixar(sock, msg, args, rotulo) {
+async function baixar(sock, msg, args, rotulo, opcoes = {}) {
   const url = (args || []).find((a) => /^https?:\/\//i.test(a));
   const site = rotulo || 'esse site';
   if (!url) {
@@ -60,16 +63,35 @@ async function baixar(sock, msg, args, rotulo) {
     `Aguarde um instante, tô pegando esse arquivo... 🎬`,
     `Já vou buscar! Só um segundinho... ⏳✨`,
   ]));
-  const r = await baixarGenerico(url);
+  // Dados do link em paralelo com o download (legenda bonita).
+  const [r, info] = await Promise.all([
+    baixarGenerico(url, opcoes).catch(() => null),
+    infoMidia(url).catch(() => null),
+  ]);
   if (!r) {
-    await dizer(sock, msg, vida.erro(`baixar esse link agora. 😅\nConfere se o link tá certo e se o vídeo é público (privado não baixa). Arquivo muito grande também não vai (limite de 30MB).`));
+    const dica = /instagram|facebook/i.test(url)
+      ? '\nNesse site, post privado ou que pede login não baixa — tenta um link público.'
+      : '\nConfere se o link tá certo e se o vídeo é público (privado não baixa).';
+    await dizer(sock, msg, vida.erro(`baixar esse link agora. 😅${dica} Arquivo muito grande também não vai.`));
     return;
   }
+  const titulo = (info && info.titulo) || '';
+  const dur = fmtDuracao((info && info.duracao) || r.segundos);
+  const autor = (info && info.autor) || '';
   try {
     if (r.tipo === 'audio') {
-      await sock.sendMessage(jid(msg), { audio: r.buf, mimetype: 'audio/mpeg', fileName: `m4bot.${r.ext || 'mp3'}` }, { quoted: msg });
+      const nomeArq = (titulo || 'm4bot').replace(/[\\/:*?"<>|]/g, '').slice(0, 80);
+      await sock.sendMessage(jid(msg), { audio: r.buf, mimetype: r.mimetype || 'audio/mp4', fileName: `${nomeArq}.${r.ext || 'm4a'}`, seconds: Math.max(1, Math.round(r.segundos || 1)) }, { quoted: msg });
+      if (titulo) await dizer(sock, msg, `🎵 *${titulo}*${autor ? `\n🎤 ${autor}` : ''}${dur ? `\n⏱️ Duração: ${dur}` : ''}\n${SEP}\n📥 Baixado pelo M4 BOT!`);
     } else {
-      await sock.sendMessage(jid(msg), { video: r.buf, mimetype: 'video/mp4', caption: `📥 Baixado pelo M4 BOT!\n${SEP}\n${vida.agradecimentoMusica()}` }, { quoted: msg });
+      const legenda = [
+        titulo ? `🎬 *${titulo.slice(0, 200)}*` : '📥 Baixado pelo M4 BOT!',
+        autor ? `👤 ${autor}` : '',
+        dur ? `⏱️ Duração: ${dur}` : '',
+        SEP,
+        vida.agradecimentoMusica(),
+      ].filter(Boolean).join('\n');
+      await sock.sendMessage(jid(msg), { video: r.buf, mimetype: 'video/mp4', caption: legenda }, { quoted: msg });
     }
   } catch (e) {
     await dizer(sock, msg, vida.erro('enviar o arquivo baixado. Tenta de novo daqui a pouco.'));
@@ -172,7 +194,7 @@ async function criargrupo(sock, msg, args) {
   const nomeGrupo = (args || []).join(' ').trim();
   if (!nomeGrupo) { await dizer(sock, msg, 'Use: $criargrupo <nome do grupo> 👥'); return; }
   try {
-    const g = await sock.groupCreate(nomeGrupo, [remetente(msg)]);
+    const g = await sock.groupCreate(nomeGrupo, [remetente(msg, sock)]);
     await dizer(sock, msg, `🎉 Grupo *${nomeGrupo}* criado!\n${SEP}\nID: ${g.id}\nTe coloquei nele. Bora movimentar! 🔥`);
   } catch (e) {
     await dizer(sock, msg, vida.erro('criar o grupo agora. Tenta de novo daqui a pouco.'));
@@ -265,7 +287,7 @@ async function rebaixartempo(sock, msg, args) {
 // ---------- ECONOMIA / RPG ----------
 const TIPOS_PET = { cachorro: '🐶', gato: '🐱', lobo: '🐺', dragao: '🐉', fenix: '🔥' };
 async function venderpet(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const pets = u.pets || [];
   const n = parseInt((args || [])[0], 10);
   if (!pets.length) { await dizer(sock, msg, 'Você não tem pets pra vender. 🐾\nAdota um com $adotar <tipo> [nome]'); return; }
@@ -274,11 +296,11 @@ async function venderpet(sock, msg, args) {
     return;
   }
   const pet = pets.splice(n - 1, 1)[0];
-  u.pets = pets; u.moedas += 60; rpg.save(remetente(msg), u);
+  u.pets = pets; u.moedas += 60; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `💰 Você vendeu *${pet.nome}* (${pet.tipo}) por 60 moedas.\nSaldo: ${u.moedas} moedas.`);
 }
 async function trocarpet(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const alvo = mencionados(msg)[0];
   const nums = (args || []).filter((a) => /^\d+$/.test(a)).map((a) => parseInt(a, 10));
   if (!alvo || nums.length < 2) { await dizer(sock, msg, 'Use: $trocarpet @pessoa <meu pet nº> <pet dela nº>\nExemplo: $trocarpet @pessoa 1 2\nVê os números com $pets'); return; }
@@ -289,51 +311,51 @@ async function trocarpet(sock, msg, args) {
   if (!a || !b) { await dizer(sock, msg, 'Número de pet inválido. Confere com $pets. 🐾'); return; }
   meus[nums[0] - 1] = b; dela[nums[1] - 1] = a;
   u.pets = meus; outro.pets = dela;
-  rpg.save(remetente(msg), u); rpg.save(alvo, outro);
+  rpg.save(remetente(msg, sock), u); rpg.save(alvo, outro);
   await dizer(sock, msg, `🔄 *TROCA DE PETS FEITA!*\n${SEP}\nVocê deu *${a.nome}* e recebeu *${b.nome}* de @${numeroDe(alvo)}. 🐾`, [alvo]);
 }
 async function lojapet(sock, msg) {
-  const u = conta(msg);
+  const u = conta(msg, sock);
   const linhas = Object.entries(TIPOS_PET).map(([tipo, emoji]) => `${emoji} *${tipo}* — 100 moedas`);
   await dizer(sock, msg, `🐾 *LOJA DE PETS*\n${SEP}\n${linhas.join('\n')}\n${SEP}\nComprar: $adotar <tipo> [nome]\nVender: $venderpet <número> (ganha 60)\n${u ? `💰 Seu saldo: ${u.moedas} moedas.` : 'Cria sua conta com $criarconta pra comprar.'}`);
 }
 async function empreender(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (u.empresa) { await dizer(sock, msg, `Você já tem a empresa *${u.empresa.nome}*! 🏢\nVê ela com $empresa`); return; }
   const nomeEmpresa = (args || []).join(' ').trim();
   if (!nomeEmpresa) { await dizer(sock, msg, 'Use: $empreender <nome da empresa>\nCusta 500 moedas. Exemplo: $empreender M4 Tech'); return; }
   if (u.moedas < 500) { await dizer(sock, msg, `Abrir empresa custa 500 moedas e você tem ${u.moedas}. 💸\nTrabalha mais um pouco com $trabalhar!`); return; }
   u.moedas -= 500;
   u.empresa = { nome: nomeEmpresa, nivel: 1, funcionarios: 0, ultimoSalario: 0 };
-  rpg.save(remetente(msg), u);
+  rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🏢 *${nomeEmpresa}* aberta com sucesso! 🎉\n${SEP}\nContrata gente com $contratar e recebe com $salario.\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function empresa(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (!u.empresa) { await dizer(sock, msg, 'Você ainda não tem empresa. 🏢\nAbre uma com $empreender <nome> (500 moedas)'); return; }
   const e = u.empresa;
   const salario = 100 + e.funcionarios * 30 + e.nivel * 50;
   await dizer(sock, msg, `🏢 *${e.nome}*\n${SEP}\n⭐ Nível: ${e.nivel}\n👥 Funcionários: ${e.funcionarios}/10\n💰 Salário por coleta: ${salario} moedas (a cada 6h)\n${SEP}\n$contratar — contrata funcionário (200 moedas)\n$salario — recebe o salário`);
 }
 async function contratar(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (!u.empresa) { await dizer(sock, msg, 'Você precisa de uma empresa primeiro: $empreender <nome> 🏢'); return; }
   if (u.empresa.funcionarios >= 10) { await dizer(sock, msg, 'Sua empresa já tem 10 funcionários, lotou! 👥'); return; }
   if (u.moedas < 200) { await dizer(sock, msg, `Contratar custa 200 moedas e você tem ${u.moedas}. 💸`); return; }
   u.moedas -= 200; u.empresa.funcionarios++;
   if (u.empresa.funcionarios % 5 === 0) u.empresa.nivel++;
-  rpg.save(remetente(msg), u);
+  rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🤝 Funcionário contratado pra *${u.empresa.nome}*!\nAgora são ${u.empresa.funcionarios} funcionário(s), nível ${u.empresa.nivel}.\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function salario(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const agora = Date.now(); const espera = 6 * 3600000;
   if (u.aposentado) {
     if (agora - (u.ultimaPensao || 0) < espera) {
       const falta = Math.ceil((espera - (agora - (u.ultimaPensao || 0))) / 60000);
       await dizer(sock, msg, `Sua pensão ainda não caiu. Volta em ${falta} minuto(s). 👴`); return;
     }
-    u.ultimaPensao = agora; u.moedas += 150; rpg.save(remetente(msg), u);
+    u.ultimaPensao = agora; u.moedas += 150; rpg.save(remetente(msg, sock), u);
     await dizer(sock, msg, `👴 Pensão recebida: +150 moedas!\n💰 Saldo: ${u.moedas} moedas.`); return;
   }
   if (!u.empresa) { await dizer(sock, msg, 'Você não tem empresa pra receber salário. 🏢\nAbre uma com $empreender <nome> ou trabalha com $trabalhar.'); return; }
@@ -342,62 +364,62 @@ async function salario(sock, msg) {
     await dizer(sock, msg, `O salário da *${u.empresa.nome}* ainda não caiu. Volta em ${falta} minuto(s). ⏳`); return;
   }
   const valor = 100 + u.empresa.funcionarios * 30 + u.empresa.nivel * 50;
-  u.empresa.ultimoSalario = agora; u.moedas += valor; rpg.save(remetente(msg), u);
+  u.empresa.ultimoSalario = agora; u.moedas += valor; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `💸 Salário da *${u.empresa.nome}* recebido: +${valor} moedas! 🎉\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function aposentar(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (u.aposentado) { await dizer(sock, msg, 'Você já tá aposentado, curtindo a vida! 👴🏖️\nRecebe a pensão com $salario'); return; }
   if ((u.level || 1) < 10) { await dizer(sock, msg, `Pra aposentar precisa ser nível 10 no RPG e você é nível ${u.level || 1}. ⚔️\nContinua jogando que chega lá!`); return; }
-  u.aposentado = true; u.ultimaPensao = 0; u.moedas += 1000; rpg.save(remetente(msg), u);
+  u.aposentado = true; u.ultimaPensao = 0; u.moedas += 1000; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `👴🎉 *APOSENTADO!* Parabéns pela jornada!\n${SEP}\nBônus de aposentadoria: +1000 moedas\nPensão de 150 moedas a cada 6h com $salario\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function comprarterreno(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (u.terreno) { await dizer(sock, msg, 'Você já tem um terreno! 🏞️\nCompra a fazenda com $comprarfazenda'); return; }
   if (u.moedas < 1000) { await dizer(sock, msg, `Terreno custa 1000 moedas e você tem ${u.moedas}. 💸`); return; }
-  u.moedas -= 1000; u.terreno = true; rpg.save(remetente(msg), u);
+  u.moedas -= 1000; u.terreno = true; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🏞️ Terreno comprado por 1000 moedas! 🎉\nAgora pode comprar a fazenda com $comprarfazenda (2500 moedas).\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function comprarfazenda(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (u.fazenda) { await dizer(sock, msg, 'Você já tem fazenda! 🚜\nPlanta com $plantar'); return; }
   if (!u.terreno) { await dizer(sock, msg, 'Precisa de um terreno primeiro: $comprarterreno (1000 moedas) 🏞️'); return; }
   if (u.moedas < 2500) { await dizer(sock, msg, `Fazenda custa 2500 moedas e você tem ${u.moedas}. 💸`); return; }
-  u.moedas -= 2500; u.fazenda = true; rpg.save(remetente(msg), u);
+  u.moedas -= 2500; u.fazenda = true; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🚜🌽 Fazenda comprada por 2500 moedas! 🎉\nPlanta com $plantar e colhe depois de 1h.\n💰 Saldo: ${u.moedas} moedas.`);
 }
 async function plantar(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (!u.fazenda) { await dizer(sock, msg, 'Você precisa de uma fazenda: $comprarterreno e depois $comprarfazenda 🚜'); return; }
   if (u.plantacao) { await dizer(sock, msg, 'Já tem plantação crescendo! 🌱\nColhe com $colher quando ficar pronta (1h).'); return; }
   if (u.moedas < 50) { await dizer(sock, msg, `Plantar custa 50 moedas de semente e você tem ${u.moedas}. 💸`); return; }
   u.moedas -= 50;
   u.plantacao = { prontaEm: Date.now() + 3600000, quantidade: 10 + Math.floor(Math.random() * 21) };
-  rpg.save(remetente(msg), u);
+  rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🌱 Plantação feita! Custa 50 moedas de semente.\nVolta em 1h e colhe com $colher. 🌽`);
 }
 async function colher(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   if (!u.plantacao) { await dizer(sock, msg, 'Nada plantado pra colher. Planta com $plantar 🌱'); return; }
   if (Date.now() < u.plantacao.prontaEm) {
     const falta = Math.ceil((u.plantacao.prontaEm - Date.now()) / 60000);
     await dizer(sock, msg, `A plantação ainda tá crescendo... volta em ${falta} minuto(s). 🌱⏳`); return;
   }
   const qtd = u.plantacao.quantidade;
-  u.colheita = (u.colheita || 0) + qtd; u.plantacao = null; rpg.save(remetente(msg), u);
+  u.colheita = (u.colheita || 0) + qtd; u.plantacao = null; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🌽 Colheita feita: +${qtd} de milho no estoque! 🎉\nVende com $vendercolheita (15 moedas cada).`);
 }
 async function vendercolheita(sock, msg) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const qtd = u.colheita || 0;
   if (!qtd) { await dizer(sock, msg, 'Você não tem colheita pra vender. Planta com $plantar 🌱'); return; }
   const valor = qtd * 15;
-  u.colheita = 0; u.moedas += valor; rpg.save(remetente(msg), u);
+  u.colheita = 0; u.moedas += valor; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `💰 Vendeu ${qtd} de milho por ${valor} moedas! 🌽🎉\nSaldo: ${u.moedas} moedas.`);
 }
 async function loteriadiaria(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const hoje = new Date().toDateString();
   if (u.ultimaLoteria === hoje) { await dizer(sock, msg, 'Você já jogou na loteria hoje! 🎟️ Volta amanhã.'); return; }
   const numero = parseInt((args || [])[0], 10);
@@ -406,16 +428,16 @@ async function loteriadiaria(sock, msg, args) {
   u.moedas -= 20; u.ultimaLoteria = hoje;
   const sorteado = 1 + Math.floor(Math.random() * 50);
   if (numero === sorteado) {
-    u.moedas += 500; rpg.save(remetente(msg), u);
+    u.moedas += 500; rpg.save(remetente(msg, sock), u);
     await dizer(sock, msg, `🎟️🎉 *ACERTOU!* O número sorteado foi ${sorteado}!\nPrêmio: +500 moedas!\n💰 Saldo: ${u.moedas} moedas.`);
   } else {
-    rpg.save(remetente(msg), u);
+    rpg.save(remetente(msg, sock), u);
     await dizer(sock, msg, `🎟️ O número sorteado foi *${sorteado}* e você jogou ${numero}. Não foi dessa vez! 😅\n💰 Saldo: ${u.moedas} moedas. Volta amanhã!`);
   }
 }
 function eventos() { return db.read('eventos.json', {}); }
 async function rifa(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const sub = ((args || [])[0] || '').toLowerCase();
   const all = eventos(); const chave = jid(msg);
   const atual = all[chave] && all[chave].rifa;
@@ -424,24 +446,24 @@ async function rifa(sock, msg, args) {
     const premio = (args || []).slice(1).join(' ').trim();
     if (!premio) { await dizer(sock, msg, 'Use: $rifa criar <prêmio>\nExemplo: $rifa criar 1000 moedas\nBilhete: 50 moedas por pessoa.'); return; }
     if (!all[chave]) all[chave] = {};
-    all[chave].rifa = { premio, criador: remetente(msg), participantes: [] };
+    all[chave].rifa = { premio, criador: remetente(msg, sock), participantes: [] };
     db.write('eventos.json', all);
     await dizer(sock, msg, `🎟️ *RIFA CRIADA!*\n${SEP}\nPrêmio: *${premio}*\nBilhete: 50 moedas\nEntra com: $rifa entrar\nO criador sorteia com: $rifa sortear`);
     return;
   }
   if (sub === 'entrar') {
     if (!atual) { await dizer(sock, msg, 'Não tem rifa rolando aqui. Cria uma com $rifa criar <prêmio> 🎟️'); return; }
-    if (atual.participantes.includes(remetente(msg))) { await dizer(sock, msg, 'Você já tá na rifa! 🎟️ Boa sorte!'); return; }
+    if (atual.participantes.includes(remetente(msg, sock))) { await dizer(sock, msg, 'Você já tá na rifa! 🎟️ Boa sorte!'); return; }
     if (u.moedas < 50) { await dizer(sock, msg, `O bilhete custa 50 moedas e você tem ${u.moedas}. 💸`); return; }
-    u.moedas -= 50; rpg.save(remetente(msg), u);
-    atual.participantes.push(remetente(msg));
+    u.moedas -= 50; rpg.save(remetente(msg, sock), u);
+    atual.participantes.push(remetente(msg, sock));
     db.write('eventos.json', all);
     await dizer(sock, msg, `🎟️ Você entrou na rifa do prêmio *${atual.premio}*!\nParticipantes: ${atual.participantes.length}\n💰 Saldo: ${u.moedas} moedas.`);
     return;
   }
   if (sub === 'sortear') {
     if (!atual) { await dizer(sock, msg, 'Não tem rifa rolando aqui. 🎟️'); return; }
-    if (atual.criador !== remetente(msg) && !grupo.ehDono(msg)) { await dizer(sock, msg, 'Só quem criou a rifa pode sortear. 🎟️'); return; }
+    if (atual.criador !== remetente(msg, sock) && !grupo.ehDono(msg)) { await dizer(sock, msg, 'Só quem criou a rifa pode sortear. 🎟️'); return; }
     if (!atual.participantes.length) { await dizer(sock, msg, 'Ninguém entrou na rifa ainda. 😅'); return; }
     const ganhador = atual.participantes[Math.floor(Math.random() * atual.participantes.length)];
     const pote = atual.participantes.length * 50;
@@ -456,7 +478,7 @@ async function rifa(sock, msg, args) {
     : '🎟️ Nenhuma rifa rolando.\nCria uma: $rifa criar <prêmio>');
 }
 async function leilao(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const sub = ((args || [])[0] || '').toLowerCase();
   const all = eventos(); const chave = jid(msg);
   const atual = all[chave] && all[chave].leilao;
@@ -467,7 +489,7 @@ async function leilao(sock, msg, args) {
     const item = resto.slice(0, -1).join(' ').trim();
     if (!item || !inicial || inicial < 1) { await dizer(sock, msg, 'Use: $leilao criar <item> <lance inicial>\nExemplo: $leilao criar Espada Lendária 100'); return; }
     if (!all[chave]) all[chave] = {};
-    all[chave].leilao = { item, lance: inicial, maior: null, criador: remetente(msg) };
+    all[chave].leilao = { item, lance: inicial, maior: null, criador: remetente(msg, sock) };
     db.write('eventos.json', all);
     await dizer(sock, msg, `🔨 *LEILÃO ABERTO!*\n${SEP}\nItem: *${item}*\nLance inicial: ${inicial} moedas\nDá seu lance: $leilao lance <valor>`);
     return;
@@ -476,16 +498,16 @@ async function leilao(sock, msg, args) {
     if (!atual) { await dizer(sock, msg, 'Não tem leilão rolando aqui. Cria um com $leilao criar <item> <valor> 🔨'); return; }
     const valor = parseInt((args || [])[1], 10);
     if (!valor || valor <= atual.lance) { await dizer(sock, msg, `Seu lance precisa ser maior que ${atual.lance} moedas. 🔨`); return; }
-    if (atual.criador === remetente(msg)) { await dizer(sock, msg, 'Você criou o leilão, não pode dar lance no próprio item 😅'); return; }
+    if (atual.criador === remetente(msg, sock)) { await dizer(sock, msg, 'Você criou o leilão, não pode dar lance no próprio item 😅'); return; }
     if (u.moedas < valor) { await dizer(sock, msg, `Você tem ${u.moedas} moedas, não dá pra dar lance de ${valor}. 💸`); return; }
-    atual.lance = valor; atual.maior = remetente(msg);
+    atual.lance = valor; atual.maior = remetente(msg, sock);
     db.write('eventos.json', all);
     await dizer(sock, msg, `🔨 Novo maior lance: *${valor} moedas* por ${nome(msg)}!\nItem: *${atual.item}*\nQuem dá mais? $leilao lance <valor>`);
     return;
   }
   if (sub === 'fechar') {
     if (!atual) { await dizer(sock, msg, 'Não tem leilão rolando aqui. 🔨'); return; }
-    if (atual.criador !== remetente(msg) && !grupo.ehDono(msg)) { await dizer(sock, msg, 'Só quem criou o leilão pode fechar. 🔨'); return; }
+    if (atual.criador !== remetente(msg, sock) && !grupo.ehDono(msg)) { await dizer(sock, msg, 'Só quem criou o leilão pode fechar. 🔨'); return; }
     delete all[chave].leilao; db.write('eventos.json', all);
     if (!atual.maior) { await dizer(sock, msg, `🔨 Leilão do item *${atual.item}* fechado sem lances. 😅`); return; }
     const comprador = rpg.get(atual.maior);
@@ -509,7 +531,7 @@ async function leilao(sock, msg, args) {
 }
 const CAVALOS = ['🐎 Relâmpago', '🐎 Trovão', '🐎 Ventania', '🐎 Foguete', '🐎 Tornado'];
 async function apostarcorrida(sock, msg, args) {
-  const u = conta(msg); if (!u) return semConta(sock, msg);
+  const u = conta(msg, sock); if (!u) return semConta(sock, msg);
   const valor = parseInt((args || [])[0], 10);
   const cavalo = parseInt((args || [])[1], 10);
   if (!valor || valor < 1 || !cavalo || cavalo < 1 || cavalo > 5) {
@@ -517,7 +539,7 @@ async function apostarcorrida(sock, msg, args) {
     return;
   }
   if (u.moedas < valor) { await dizer(sock, msg, `Você tem ${u.moedas} moedas, não dá pra apostar ${valor}. 💸`); return; }
-  u.moedas -= valor; rpg.save(remetente(msg), u);
+  u.moedas -= valor; rpg.save(remetente(msg, sock), u);
   await dizer(sock, msg, `🏇 *CORRIDA COMEÇOU!*\n${SEP}\nVocê apostou ${valor} moedas no ${CAVALOS[cavalo - 1]}!\nE eles largaram... 💨`);
   const pos = [0, 0, 0, 0, 0];
   for (let volta = 0; volta < 2; volta++) {
@@ -529,10 +551,10 @@ async function apostarcorrida(sock, msg, args) {
   const vencedor = pos.indexOf(Math.max(...pos));
   if (vencedor === cavalo - 1) {
     const premio = valor * 4;
-    const u2 = conta(msg); u2.moedas += premio; rpg.save(remetente(msg), u2);
+    const u2 = conta(msg, sock); u2.moedas += premio; rpg.save(remetente(msg, sock), u2);
     await dizer(sock, msg, `🏆🎉 *${CAVALOS[vencedor]} GANHOU!*\nSeu cavalo venceu e você levou ${premio} moedas!\n💰 Saldo: ${u2.moedas} moedas.`);
   } else {
-    const u2 = conta(msg);
+    const u2 = conta(msg, sock);
     await dizer(sock, msg, `🏇 *${CAVALOS[vencedor]} ganhou a corrida!*\nSeu cavalo ficou pra trás... perdeu ${valor} moedas. 😅\n💰 Saldo: ${u2.moedas} moedas.`);
   }
 }

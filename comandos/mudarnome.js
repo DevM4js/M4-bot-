@@ -22,16 +22,17 @@ module.exports = {
       await responder(sock, jid, msg, 'Só o dono pode mudar o nome do bot 👑');
       return;
     }
-    const nomeNovo = (args || []).join(' ').replace(/\s+/g, ' ').trim();
+    const nomeNovo = (args || []).join(' ').replace(/["\\]/g, '').replace(/\s+/g, ' ').trim();
     if (!nomeNovo) {
       const perfil = (sock.user && sock.user.name) || config.botName;
       await responder(sock, jid, msg,
         `🤖 *NOME DO BOT*\n\n` +
         `📛 Nome atual no WhatsApp: *${perfil}*\n` +
-        `🏷️ Nome nos menus: *${config.botName}*\n\n` +
+        `🏷️ Nome dentro do bot (menus e comandos): *${config.botName}*\n\n` +
         `Pra mudar, manda:\n` +
         `*${config.prefix}mudarnome <nome novo>*\n` +
-        `Ex: ${config.prefix}mudarnome M4 BOT OFICIAL\n\n` +
+        `Ex: ${config.prefix}mudarnome Alex Bot\n\n` +
+        `Muda em TUDO dentro do bot: menus, comandos, cartões e figurinha.\n\n` +
         `Máximo de ${LIMITE} caracteres, igual ao WhatsApp.`);
       return;
     }
@@ -78,6 +79,6 @@ module.exports = {
       `✅ *NOME DO BOT MUDADO!*\n\n` +
       `📛 Antes: *${nomeAntigo}*\n` +
       `🆕 Agora: *${nomeNovo}*\n\n` +
-      `Já tá valendo no perfil do WhatsApp (todo mundo vê nos grupos e no PV) e nos menus do bot 👑`);
+      `Já tá valendo em TUDO dentro do bot: menus, comandos, cartões e figurinha — sem reiniciar 👑`);
   }
 };

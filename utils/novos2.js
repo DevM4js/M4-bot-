@@ -16,8 +16,11 @@ const { responder } = require('./header');
 
 const SEP = vida.SEP;
 const sorteia = vida.sorteia;
+const { idDoRemetente } = require('./identidade');
 function jid(msg) { return msg.key.remoteJid; }
-function remetente(msg) { return msg.key.participant || msg.key.remoteJid; }
+// Remetente resolvido (telefone/LID, nunca o JID do grupo):
+// o participant cru quebrava a conta RPG de quem criou a conta.
+function remetente(msg, sock) { return idDoRemetente(msg, sock) || msg.key.remoteJid; }
 function nome(msg) { return msg.pushName || 'amigo(a)'; }
 function mencionados(msg) {
   const ctx = msg.message && msg.message.extendedTextMessage && msg.message.extendedTextMessage.contextInfo;
@@ -106,7 +109,7 @@ function vencedorVelha(t) {
   return null;
 }
 async function velhabet(sock, msg, args) {
-  const j = jid(msg); const id = remetente(msg); const n = parseInt(args[0]);
+  const j = jid(msg); const id = remetente(msg, sock); const n = parseInt(args[0]);
   const jogo = estado('velhabet', msg);
   if (!jogo) {
     const aposta = n;
@@ -301,7 +304,7 @@ async function cacatesouro(sock, msg, args) {
   if (jogo.cavados.includes(n)) { await responder(sock, j, msg, 'Aí já cavaram e não tinha nada 😅 Escolhe outro lugar!'); return; }
   if (n === jogo.tesouro) {
     setEstado('cacatesouro', msg, null);
-    const id = remetente(msg); const u = rpg.get(id);
+    const id = remetente(msg, sock); const u = rpg.get(id);
     let extra = '\nCria conta com $criarconta pra guardar moedas da próxima vez!';
     if (u) { u.moedas += 50; rpg.save(id, u); extra = `\n💰 +50 moedas! Saldo: ${u.moedas} moedas.`; }
     await responder(sock, j, msg, `🎉 *${nome(msg)} ACHOU O TESOURO!* 🏴‍☠️💰${extra}`);
@@ -312,7 +315,7 @@ async function cacatesouro(sock, msg, args) {
 }
 const roletaCooldown = {};
 async function roletapremio(sock, msg) {
-  const j = jid(msg); const id = remetente(msg);
+  const j = jid(msg); const id = remetente(msg, sock);
   const agora = Date.now();
   if (roletaCooldown[id] && agora - roletaCooldown[id] < 3600000) {
     const min = Math.ceil((3600000 - (agora - roletaCooldown[id])) / 60000);
@@ -331,7 +334,7 @@ async function roletapremio(sock, msg) {
     : `🎡 *ROLETA DO PRÊMIO*\n${SEP}\nGirando... girando...\n😅 Não foi dessa vez, ${nome(msg)}. Volta em 1 hora!`);
 }
 async function bingo(sock, msg) {
-  const j = jid(msg); const id = remetente(msg);
+  const j = jid(msg); const id = remetente(msg, sock);
   let jogo = estado('bingo', msg);
   if (!jogo) { jogo = { sorteados: [], cartelas: {} }; setEstado('bingo', msg, jogo); }
   if (!jogo.cartelas[id]) {
@@ -451,7 +454,16 @@ function comandoVoz(cfg) {
         if (convertido.length) audio = convertido;
       } catch (e) { /* sem ffmpeg: audio normal */ }
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-      await sock.sendMessage(jid(msg), { audio, mimetype: 'audio/mpeg', ptt: true }, { quoted: msg });
+      const { extrairAudioInfo } = require('./sticker');
+      const opus = await extrairAudioInfo(audio, 0, 'opus').catch(() => null);
+      if (opus) {
+        await sock.sendMessage(jid(msg), { audio: opus.buffer, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: Math.max(1, Math.round(opus.segundos)) }, { quoted: msg });
+      } else {
+        const { normalizarAudioWhatsapp } = require('./video');
+        const pronto = await normalizarAudioWhatsapp(audio, { minSegundos: 0.3 }).catch(() => null);
+        if (!pronto) throw new Error('audio nao validou');
+        await sock.sendMessage(jid(msg), { audio: pronto.buf, mimetype: pronto.mimetype, ptt: false, seconds: Math.max(1, Math.round(pronto.segundos)) }, { quoted: msg });
+      }
     } catch (e) {
       await responder(sock, jid(msg), msg, vida.erro('gerar o áudio agora. Tenta de novo daqui a pouco.'));
     }

@@ -1,13 +1,14 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// Normaliza vídeo pro formato que o WhatsApp abre sem reclamar:
-// MP4 H.264, yuv420p, faststart (moov no início, começa a tocar na
-// hora), no máximo 720p, áudio AAC e tamanho mirando abaixo de 16MB.
-// Vídeo com pixel format exótico (yuv444), moov no fim do arquivo ou
-// resolução gigante é o clássico "não abre / algo errado com o
-// arquivo de vídeo" no WhatsApp.
-// Sem ffmpeg ou se a conversão falhar, devolve null e quem chamou
-// manda o original — nunca piora o que já funcionava.
+// Validação e normalização de mídia antes de enviar ao WhatsApp.
+//
+// CAUSA DOS ARQUIVOS QUEBRADOS: antes o bot conferia só o começo
+// do arquivo (ftyp) e, se a conversão falhasse, mandava o original.
+// Arquivo truncado, WebM/Opus disfarçado de MP4, vídeo yuv444,
+// sem faststart ou áudio 0:00 passava e o WhatsApp recusava.
+// Agora nada sai sem ffprobe confirmar duração real e streams, e
+// vídeo/áudio são recodificados pro formato que o WhatsApp toca.
+// Se não validar, devolve null pra quem chamou tentar outra fonte.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,7 +17,10 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 
 const LIMITE_BYTES = 16 * 1024 * 1024;
+const LIMITE_GIF_BYTES = 2 * 1024 * 1024;
+const LIMITE_AUDIO_BYTES = 16 * 1024 * 1024;
 let ffmpegOK = null;
+let ffprobeOK = null;
 
 async function temFfmpeg() {
   if (ffmpegOK !== null) return ffmpegOK;
@@ -24,137 +28,251 @@ async function temFfmpeg() {
   catch (e) { ffmpegOK = false; }
   return ffmpegOK;
 }
+async function temFfprobe() {
+  if (ffprobeOK !== null) return ffprobeOK;
+  try { await execFileAsync('ffprobe', ['-version'], { timeout: 5000 }); ffprobeOK = true; }
+  catch (e) { ffprobeOK = false; }
+  return ffprobeOK;
+}
 
-async function duracaoSegundos(arquivo) {
+function extensaoProvavel(buf) {
+  if (!buf || buf.length < 12) return 'bin';
+  if (buf.toString('ascii', 4, 8) === 'ftyp') return 'mp4';
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return 'webm';
+  if (buf.toString('ascii', 0, 4) === 'OggS') return 'ogg';
+  if (buf.toString('ascii', 0, 3) === 'ID3' || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) return 'mp3';
+  if (buf.toString('ascii', 0, 4) === 'RIFF') return 'wav';
+  if (buf.toString('ascii', 0, 4) === 'fLaC') return 'flac';
+  return 'bin';
+}
+
+async function probeArquivo(arquivo, timeoutMs) {
+  if (!(await temFfprobe())) return null;
   try {
     const { stdout } = await execFileAsync('ffprobe', [
-      '-v', 'error', '-show_entries', 'format=duration',
-      '-of', 'default=noprint_wrappers=1:nokey=1', arquivo,
-    ], { timeout: 15000 });
-    const d = parseFloat(String(stdout).trim());
-    return Number.isFinite(d) && d > 0 ? d : 0;
-  } catch (e) { return 0; }
+      '-v', 'error', '-show_entries',
+      'format=duration,size,format_name:stream=codec_type,codec_name,width,height,pix_fmt,duration,sample_rate,channels',
+      '-of', 'json', arquivo,
+    ], { timeout: timeoutMs || 20000, maxBuffer: 2 * 1024 * 1024 });
+    const dados = JSON.parse(stdout);
+    const streams = dados.streams || [];
+    const duracao = Number(dados.format && dados.format.duration) ||
+      Math.max(0, ...streams.map(s => Number(s.duration) || 0));
+    return {
+      duracao: Number.isFinite(duracao) ? duracao : 0,
+      formato: dados.format && dados.format.format_name || '',
+      tamanho: Number(dados.format && dados.format.size) || 0,
+      streams,
+      video: streams.find(s => s.codec_type === 'video') || null,
+      audio: streams.find(s => s.codec_type === 'audio') || null,
+    };
+  } catch (e) { return null; }
+}
+
+async function probeBuffer(buf, timeoutMs) {
+  if (!Buffer.isBuffer(buf) || buf.length < 512) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4probe-'));
+  try {
+    const arquivo = path.join(dir, 'midia.' + extensaoProvavel(buf));
+    fs.writeFileSync(arquivo, buf);
+    return await probeArquivo(arquivo, timeoutMs);
+  } catch (e) { return null; }
+  finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
+}
+
+function moovAntesDoMdat(buf) {
+  if (!Buffer.isBuffer(buf)) return false;
+  const moov = buf.indexOf(Buffer.from('moov'));
+  const mdat = buf.indexOf(Buffer.from('mdat'));
+  return moov >= 0 && (mdat < 0 || moov < mdat);
+}
+
+async function validarVideoWhatsapp(buf, opcoes = {}) {
+  const minSegundos = opcoes.minSegundos == null ? 0.5 : opcoes.minSegundos;
+  const maxBytes = opcoes.maxBytes || LIMITE_BYTES;
+  if (!Buffer.isBuffer(buf) || buf.length < 10000 || buf.length > maxBytes) return null;
+  if (buf.toString('ascii', 4, 8) !== 'ftyp' || !moovAntesDoMdat(buf)) return null;
+  const info = await probeBuffer(buf, opcoes.timeoutMs);
+  if (!info || !(info.duracao >= minSegundos)) return null;
+  if (!info.video || info.video.codec_name !== 'h264' || info.video.pix_fmt !== 'yuv420p') return null;
+  if (!(info.video.width > 0) || !(info.video.height > 0)) return null;
+  if (opcoes.exigirAudio !== false && (!info.audio || info.audio.codec_name !== 'aac')) return null;
+  return { ...info, segundos: info.duracao, tamanho: buf.length };
+}
+
+async function validarAudioWhatsapp(buf, opcoes = {}) {
+  const minSegundos = opcoes.minSegundos == null ? 1 : opcoes.minSegundos;
+  const maxBytes = opcoes.maxBytes || LIMITE_AUDIO_BYTES;
+  if (!Buffer.isBuffer(buf) || buf.length < 4096 || buf.length > maxBytes) return null;
+  const info = await probeBuffer(buf, opcoes.timeoutMs);
+  if (!info || !(info.duracao >= minSegundos) || !info.audio) return null;
+  if (!['aac', 'mp3', 'opus', 'vorbis'].includes(info.audio.codec_name)) return null;
+  const porCodec = {
+    aac: { mimetype: 'audio/mp4', ext: 'm4a' },
+    mp3: { mimetype: 'audio/mpeg', ext: 'mp3' },
+    opus: { mimetype: 'audio/ogg; codecs=opus', ext: 'ogg' },
+    vorbis: { mimetype: 'audio/ogg', ext: 'ogg' },
+  };
+  return { ...info, ...porCodec[info.audio.codec_name], segundos: info.duracao, tamanho: buf.length };
+}
+
+// Converte qualquer áudio baixado (m4a/webm/opus/mp3 truncado etc.)
+// pra M4A/AAC com faststart e só devolve se o ffprobe confirmar
+// duração real. É isso que mata o áudio 0:00 do $play.
+async function normalizarAudioWhatsapp(buf, opcoes = {}) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4096) return null;
+  if (!(await temFfmpeg()) || !(await temFfprobe())) {
+    const info = await validarAudioWhatsapp(buf, opcoes).catch(() => null);
+    return info ? { buf, ...info } : null;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4audio-'));
+  try {
+    const entrada = path.join(dir, 'in.' + extensaoProvavel(buf));
+    const saida = path.join(dir, 'out.m4a');
+    fs.writeFileSync(entrada, buf);
+    const antes = await probeArquivo(entrada, 20000);
+    if (!antes || !antes.audio || !(antes.duracao >= (opcoes.minSegundos || 1))) return null;
+    // Bitrate que cabe no limite do WhatsApp mesmo em áudio longo
+    // (podcast/set): 128k no normal, desce até 48k se precisar.
+    let kbps = 128;
+    if (antes.duracao > 0) {
+      const cabe = Math.floor(((LIMITE_AUDIO_BYTES * 0.94) * 8) / 1024 / antes.duracao);
+      kbps = Math.max(48, Math.min(128, cabe));
+    }
+    await execFileAsync('ffmpeg', [
+      '-y', '-i', entrada, '-map', '0:a:0', '-vn',
+      '-c:a', 'aac', '-b:a', `${kbps}k`, '-ac', '2', '-ar', '44100',
+      '-movflags', '+faststart', saida,
+    ], { timeout: opcoes.timeoutMs || 90000, maxBuffer: 4 * 1024 * 1024 });
+    const out = fs.readFileSync(saida);
+    const info = await validarAudioWhatsapp(out, opcoes);
+    if (!info || info.audio.codec_name !== 'aac') return null;
+    // Duração não pode despencar na conversão (download truncado).
+    if (antes.duracao > 5 && info.duracao < antes.duracao * 0.85) return null;
+    return { buf: out, ...info };
+  } catch (e) { return null; }
+  finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 }
 
 function filtroEscala(alturaMax) {
-  // Reduz só se passar da altura máxima, mantém proporção e garante
-  // largura/altura pares (exigência do H.264 yuv420p).
   return `scale=w='if(gt(ih,${alturaMax}),trunc(iw*${alturaMax}/ih/2)*2,iw)':h='if(gt(ih,${alturaMax}),${alturaMax},ih)',scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`;
 }
 
-async function converter(entrada, saida, alturaMax, duracao, crf, timeoutMs) {
-  // Bitrate calculado pra caber no limite quando a duração é conhecida.
+async function converterVideo(entrada, saida, alturaMax, info, crf, timeoutMs) {
+  const duracao = info.duracao || 0;
   let maxrateKbps = 2500;
   if (duracao > 0) {
     const totalKbps = Math.floor(((LIMITE_BYTES * 0.94) * 8) / 1024 / duracao);
-    maxrateKbps = Math.max(300, Math.min(2500, totalKbps - 96));
+    maxrateKbps = Math.max(250, Math.min(2500, totalKbps - 96));
   }
-  await execFileAsync('ffmpeg', [
-    '-y', '-i', entrada,
-    '-map', '0:v:0', '-map', '0:a?',
+  const args = ['-y', '-i', entrada];
+  if (!info.audio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
+  args.push('-map', '0:v:0', '-map', info.audio ? '0:a:0' : '1:a:0');
+  if (duracao > 0) args.push('-t', String(duracao));
+  args.push(
     '-vf', filtroEscala(alturaMax),
     '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0',
     '-preset', 'veryfast', '-crf', String(crf),
     '-maxrate', `${maxrateKbps}k`, '-bufsize', `${maxrateKbps * 2}k`,
-    '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
-    '-movflags', '+faststart',
-    saida,
-  ], { timeout: timeoutMs||90000 });
+    '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '44100',
+    '-movflags', '+faststart', '-shortest', saida,
+  );
+  await execFileAsync('ffmpeg', args, { timeout: timeoutMs || 90000, maxBuffer: 4 * 1024 * 1024 });
   const buf = fs.readFileSync(saida);
-  if (buf.length < 1000 || buf.toString('ascii', 4, 8) !== 'ftyp') return null;
-  return buf;
+  const validado = await validarVideoWhatsapp(buf, { timeoutMs: 20000 });
+  return validado ? { buf, ...validado } : null;
 }
 
-async function normalizarVideoWhatsapp(buf, timeoutMs) {
-  if (!buf || buf.length < 1000) return null;
-  if (!(await temFfmpeg())) return null;
+// Normalização ESTRITA: só devolve vídeo provado pelo ffprobe
+// (H.264/yuv420p + AAC + duração + faststart + <=16MB). Falhou,
+// devolve null — nunca o original que o WhatsApp pode recusar.
+async function normalizarVideoWhatsappInfo(buf, timeoutMs) {
+  if (!Buffer.isBuffer(buf) || buf.length < 10000) return null;
+  if (!(await temFfmpeg()) || !(await temFfprobe())) {
+    const info = await validarVideoWhatsapp(buf).catch(() => null);
+    return info ? { buf, ...info } : null;
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4video-'));
   try {
-    const entrada = path.join(dir, 'in.mp4');
+    const entrada = path.join(dir, 'in.' + extensaoProvavel(buf));
     const saida = path.join(dir, 'out.mp4');
     fs.writeFileSync(entrada, buf);
-    const duracao = await duracaoSegundos(entrada);
-    let out = await converter(entrada, saida, 720, duracao, 23, timeoutMs);
-    if (out && out.length > LIMITE_BYTES) {
-      // Ainda grande: segunda passada menor (480p, mais compressão).
-      const menor = await converter(entrada, saida, 480, duracao, 28, timeoutMs).catch(() => null);
-      if (menor) out = menor;
-    }
+    const info = await probeArquivo(entrada, 20000);
+    if (!info || !info.video || !(info.duracao >= 0.5)) return null;
+    let out = await converterVideo(entrada, saida, 720, info, 23, timeoutMs).catch(() => null);
+    if (!out) out = await converterVideo(entrada, saida, 480, info, 28, timeoutMs).catch(() => null);
     if (!out) return null;
-    // Nunca piorar: se o original já cabia e o convertido estourou o
-    // limite, fica com o original. Se o original era gigante e o
-    // convertido é menor, o convertido é melhor mesmo acima do alvo.
-    if (out.length > LIMITE_BYTES && buf.length <= LIMITE_BYTES) return null;
-    if (out.length > LIMITE_BYTES && out.length >= buf.length) return null;
+    if (info.duracao > 5 && out.duracao < info.duracao * 0.85) return null;
     return out;
-  } catch (e) {
-    return null;
-  } finally {
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-  }
+  } catch (e) { return null; }
+  finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
+}
+async function normalizarVideoWhatsapp(buf, timeoutMs) {
+  const r = await normalizarVideoWhatsappInfo(buf, timeoutMs);
+  return r ? r.buf : null;
 }
 
-// GIF de verdade pro WhatsApp: MP4 curtinho em loop (gifPlayback),
-// leve e abrindo sozinho — nada de vídeo pesado pra baixar.
-// Corta em poucos segundos, largura máxima ~480px, sem áudio,
-// fps baixo e bitrate limitado, mirando abaixo de 2MB. Se a
-// primeira passada passar do alvo, tenta menor ainda. Se mesmo
-// assim não couber (ou não tiver ffmpeg), devolve null e quem
-// chamou cai pra próxima fonte — nunca manda o arquivo pesado.
-const LIMITE_GIF_BYTES = 2 * 1024 * 1024;
 async function passadaGif(entrada, saida, larguraMax, fps, segundos, crf, maxrateKbps, timeoutMs) {
   await execFileAsync('ffmpeg', [
-    '-y', '-i', entrada,
-    '-t', String(segundos),
-    '-map', '0:v:0',
+    '-y', '-i', entrada, '-t', String(segundos), '-map', '0:v:0',
     '-vf', `fps=${fps},scale=w='if(gt(iw,${larguraMax}),${larguraMax},iw)':h=-2,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
     '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0',
     '-preset', 'veryfast', '-crf', String(crf),
     '-maxrate', `${maxrateKbps}k`, '-bufsize', `${maxrateKbps * 2}k`,
-    '-an', '-movflags', '+faststart',
-    saida,
-  ], { timeout: timeoutMs || 60000 });
+    '-an', '-movflags', '+faststart', saida,
+  ], { timeout: timeoutMs || 60000, maxBuffer: 4 * 1024 * 1024 });
   const buf = fs.readFileSync(saida);
-  if (buf.length < 1000 || buf.toString('ascii', 4, 8) !== 'ftyp') return null;
-  return buf;
+  const info = await validarVideoWhatsapp(buf, { maxBytes: LIMITE_GIF_BYTES, exigirAudio: false });
+  return info ? buf : null;
 }
 async function comprimirGifMp4(buf, timeoutMs) {
-  if (!buf || buf.length < 1000) return null;
-  if (!(await temFfmpeg())) return null;
+  if (!Buffer.isBuffer(buf) || buf.length < 1000) return null;
+  if (!(await temFfmpeg()) || !(await temFfprobe())) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4gif-'));
   try {
-    const entrada = path.join(dir, 'in.bin');
+    const entrada = path.join(dir, 'in.' + extensaoProvavel(buf));
     const saida = path.join(dir, 'out.mp4');
     fs.writeFileSync(entrada, buf);
+    const info = await probeArquivo(entrada, 20000);
+    if (!info || !info.video || !(info.duracao >= 0.3)) return null;
     let out = await passadaGif(entrada, saida, 480, 15, 6, 30, 700, timeoutMs).catch(() => null);
-    if (out && out.length > LIMITE_GIF_BYTES) {
-      const menor = await passadaGif(entrada, saida, 360, 12, 5, 34, 450, timeoutMs).catch(() => null);
-      if (menor) out = menor;
-    }
-    if (!out || out.length > LIMITE_GIF_BYTES) return null;
+    if (!out) out = await passadaGif(entrada, saida, 360, 12, 5, 34, 450, timeoutMs).catch(() => null);
     return out;
-  } catch (e) {
-    return null;
-  } finally {
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-  }
-}
-
-// Baixa um vídeo de uma URL, confere se é MP4 e normaliza.
-// Devolve buffer pronto pra enviar ou null (quem chamou decide o
-// fallback, ex. mandar a URL direto).
-async function baixarENormalizar(url) {
-  try {
-    const axios = require('axios');
-    const r = await axios.get(url, {
-      responseType: 'arraybuffer', timeout: 60000,
-      maxContentLength: 32 * 1024 * 1024, maxBodyLength: 32 * 1024 * 1024,
-      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' },
-    });
-    const buf = Buffer.from(r.data);
-    if (buf.length < 10000 || buf.toString('ascii', 4, 8) !== 'ftyp') return null;
-    return (await normalizarVideoWhatsapp(buf).catch(() => null)) || buf;
   } catch (e) { return null; }
+  finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 }
 
-module.exports = { normalizarVideoWhatsapp, baixarENormalizar, comprimirGifMp4, temFfmpeg, LIMITE_BYTES, LIMITE_GIF_BYTES };
+// Baixa vídeo de URL e só devolve normalizado/validado.
+// Referer certo importa: CDN de TikTok/X recusa (403) pedido sem
+// ele, e era um dos motivos do download "dar erro" no celular.
+async function baixarENormalizar(url, timeoutMs, referer) {
+  const axios = require('axios');
+  let origem = referer || '';
+  if (!origem) { try { origem = new URL(url).origin + '/'; } catch (e) {} }
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      const r = await axios.get(url, {
+        responseType: 'arraybuffer', timeout: timeoutMs || 60000,
+        maxContentLength: 32 * 1024 * 1024, maxBodyLength: 32 * 1024 * 1024,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+          ...(origem ? { Referer: origem } : {}),
+        },
+      });
+      const buf = Buffer.from(r.data);
+      if (buf.length < 10000) continue;
+      const esperado = Number(r.headers && r.headers['content-length']) || 0;
+      if (esperado && buf.length < esperado) continue;
+      const pronto = await normalizarVideoWhatsapp(buf, timeoutMs);
+      if (pronto) return pronto;
+    } catch (e) { /* tenta de novo uma vez */ }
+  }
+  return null;
+}
+
+module.exports = {
+  normalizarVideoWhatsapp, normalizarVideoWhatsappInfo,
+  normalizarAudioWhatsapp, validarVideoWhatsapp, validarAudioWhatsapp,
+  probeBuffer, baixarENormalizar, comprimirGifMp4, temFfmpeg, temFfprobe,
+  LIMITE_BYTES, LIMITE_GIF_BYTES, LIMITE_AUDIO_BYTES,
+};

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 echo "🤖 M4 BOT - instalando..."
 if ! command -v node >/dev/null 2>&1; then echo "❌ Node.js nao encontrado. No Termux rode: pkg install nodejs git -y"; exit 1; fi
 echo "Node: $(node -v) | npm: $(npm -v)"
-[ ! -f .env ] && cp .env.example .env && echo "✅ Arquivo .env criado. Edite o numero do bot com: nano .env"
+[ ! -f .env ] && cp .env.example .env && echo "✅ Arquivo .env criado (nao precisa editar nada na mao)."
 echo "Instalando bibliotecas (npm install --no-optional)..."
 npm install --no-audit --no-fund --no-optional
 # ffmpeg: necessario para figurinhas ($s) e para o GIF das interacoes
@@ -15,7 +15,7 @@ npm install --no-audit --no-fund --no-optional
 if command -v ffmpeg >/dev/null 2>&1; then echo "✅ ffmpeg ja instalado."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando ffmpeg (figurinhas e GIFs)..."; pkg install ffmpeg -y || echo "⚠️ Nao consegui instalar o ffmpeg agora."; else echo "⚠️ ffmpeg nao encontrado."; fi
 # yt-dlp: baixa o audio/video do YouTube ($play, $playvideo, $mp3, $youtube).
 # No Termux instala com pkg; se falhar, o bot usa o plano B (@distube/ytdl-core).
-if command -v yt-dlp >/dev/null 2>&1; then echo "✅ yt-dlp ja instalado."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando yt-dlp (para o \$play baixar musica)..."; pkg install yt-dlp -y || echo "⚠️ Nao consegui instalar o yt-dlp agora."; else echo "⚠️ yt-dlp nao encontrado."; fi
+if command -v yt-dlp >/dev/null 2>&1; then echo "yt-dlp ja instalado, conferindo atualizacao..."; if command -v pkg >/dev/null 2>&1; then pkg install yt-dlp -y >/dev/null 2>&1 || true; fi; echo "✅ yt-dlp pronto."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando yt-dlp (para o \$play baixar musica)..."; pkg install yt-dlp -y || echo "⚠️ Nao consegui instalar o yt-dlp agora."; else echo "⚠️ yt-dlp nao encontrado."; fi
 echo "Testando comandos (npm test)..."
 npm test
 echo ""
@@ -39,4 +39,5 @@ fi
 echo ""
 echo "✅ Instalacao pronta!"
 echo "Para ligar: npm start"
-echo "Depois escolha 1 (QR Code) ou 2 (codigo de pareamento)."
+echo "Na primeira vez ele te guia: pede o numero do dono, depois o do bot,"
+echo "salva sozinho e ja mostra o codigo de pareamento. Sem editar arquivo."
