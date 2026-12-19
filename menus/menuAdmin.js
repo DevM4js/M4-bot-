@@ -45,6 +45,7 @@ ${p}antilink
 🌊 *ANTI-FLOOD, ANTI-PALAVRA E ANTI-PAYMENT*
 
 ${p}antiflood
+${p}antifloodcmd
 ${p}antipalavra
 ${p}antipayment
 

@@ -207,7 +207,7 @@ async function start(){
       const meta=await sock.groupMetadata(u.id).catch(()=>null);
       const grupo=meta?.subject||'o grupo';
       for(const part of u.participants){
-        if(u.action==='add'){ try{ require('./utils/atividade').registrarEntrada(u.id, require('./utils/identidade').normalizarJid(part)||part); }catch(e){} await wb.enviar(sock, u.id, 'bemvindo', part, grupo); }
+        if(u.action==='add'){ try{ require('./utils/atividade').registrarEntrada(u.id, require('./utils/identidade').normalizarJid(part)||part); }catch(e){} await wb.enviar(sock, u.id, 'bemvindo', part, grupo, 'add'); }
         if(u.action==='add'){
           try{
             const atividade=require('./utils/atividade');
@@ -221,7 +221,7 @@ async function start(){
             }
           }catch(e){}
         }
-        if(u.action==='remove') await wb.enviar(sock, u.id, 'saida', part, grupo);
+        if(u.action==='remove') await wb.enviar(sock, u.id, 'saida', part, grupo, 'remove');
       }
     }catch(e){ console.log('Erro bem-vindo/saida:', e.message); }
   });
@@ -545,6 +545,35 @@ async function start(){
           }
         }
       }catch(e){ console.log('Erro slowmode/soadm:',e.message); }
+    }
+    // Anti-flood de COMANDOS por pessoa ($antifloodcmd): rajada de
+    // comandos em 8s bloqueia so quem floodou por 2 min (padrao),
+    // com um aviso so. Dono e ADM isentos; voto ($votar), escolha
+    // de penalti em andamento e o proprio $antifloodcmd nunca
+    // bloqueiam. Resposta sem prefixo (voto por numero, sim/nao)
+    // nem chega aqui, porque so conta comando com prefixo.
+    if(ehComando && !msg.key.fromMe && !ehDono && commands.has(nomeCmd)
+      && nomeCmd!=='antifloodcmd' && nomeCmd!=='antifloodcomando' && nomeCmd!=='votar'
+      && !(nomeCmd==='penaltipvp' && require('./utils/futebol').temPenaltiAtivo(jid))){
+      try{
+        const afc=require('./utils/antifloodcmd');
+        if(afc.config(ehGrupo?jid:null).on){
+          const sender=require('./utils/identidade').idDoRemetente(msg,sock);
+          const ehAdm=ehGrupo&&sender?await grupoUtil.ehAdmin(sock,jid,sender):false;
+          if(sender && !ehAdm){
+            const r=afc.registrar(jid,grupoUtil.digitos(sender)||sender);
+            if(r.bloqueado){
+              if(r.avisar){
+                const texto=r.grupo
+                  ? `⏳ Muita gente usando comando ao mesmo tempo, @${grupoUtil.digitos(sender)}! Espera uns segundos e tenta de novo.`
+                  : `⏳ Calma aí, @${grupoUtil.digitos(sender)}! Flood de comando: espera ${Math.max(1,Math.round(r.restanteSeg/60))}min pra usar comando de novo.`;
+                await sock.sendMessage(jid,{text:texto,mentions:[sender]},{quoted:msg});
+              }
+              return;
+            }
+          }
+        }
+      }catch(e){ console.log('Erro anti-flood de comando:',e.message); }
     }
     // prefixo dinamico ja carregado acima, antes do teste do proprio numero
     // Sem prefixo: mandar so "prefixo" e o bot responde com a mensagem editavel (estilo M4 BOT)
