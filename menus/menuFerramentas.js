@@ -11,6 +11,10 @@ Figurinha e utilidades.
 
 ${p}s
 ${p}figaudio
+${p}guardaraudio
+${p}audios
+${p}soltaraudio
+${p}apagaraudio
 ${p}figaleatoria
 ${p}ttp
 ${p}brat

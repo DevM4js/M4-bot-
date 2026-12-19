@@ -16,16 +16,18 @@ const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const { makeSticker, extrairAudioInfo, criarFigurinhaBuffer, enviarFigurinhaComSom, temFfmpeg, MSG_SEM_FFMPEG, LIMITE_ANIMADA, LIMITE_ESTATICA } = require('../utils/sticker');
 const { baixarMidia, desembrulhar, contextoDaMensagem } = require('../utils/midia');
+const bancoAudios = require('../utils/audiosSalvos');
 
 const INSTRUCAO = 'Quer figurinha com som? 🎨🔊\n' + vida.SEP + '\n'
   + '• Responde um vídeo ou GIF com som usando $figaudio\n'
   + '• Ou manda uma foto com a legenda $figaudio marcando um áudio\n'
+  + '• Ou responde uma figurinha/foto com $figaudio <nome> usando um áudio guardado ($audios lista)\n'
   + 'A figurinha volta com o som dentro dela, é só tocar pra ouvir!';
 
 function contexto(msg) { return contextoDaMensagem(msg.message || {}); }
 
 module.exports = { name: 'figaudio', aliases: ['s_audio', 'saudio', 'figurinhaaudio', 'figsom'], description: 'Figurinha com som embutido: $figaudio (responde vídeo/GIF, ou foto marcando áudio)',
- async run(sock, msg) {
+ async run(sock, msg, args) {
   const jid = msg.key.remoteJid;
   const m = msg.message || {};
   const ctx = contexto(msg);
@@ -58,7 +60,19 @@ module.exports = { name: 'figaudio', aliases: ['s_audio', 'saudio', 'figurinhaau
     // próprio vídeo/GIF. Foto sem áudio marcado = sem som.
     const maxSegundos = ehVideo ? 5 : 10;
     let audioInfo = null;
-    if (audioMarcado) {
+    // $figaudio <nome>: áudio guardado no banco do grupo entra
+    // na figurinha (tem preferência sobre o som do vídeo).
+    const nomeGuardado = (args || []).join(' ').trim();
+    if (nomeGuardado) {
+      const guardado = bancoAudios.buscar(jid, nomeGuardado);
+      if (!guardado) {
+        await responder(sock, jid, msg, `Não achei o áudio guardado *${bancoAudios.normalizarNome(nomeGuardado)}* 😅\nVê os guardados com $audios ou guarda um com $guardaraudio <nome>`);
+        return;
+      }
+      audioInfo = await extrairAudioInfo(guardado.buf, maxSegundos, 'opus');
+      if (!audioInfo) console.log('⚠️ $figaudio: áudio guardado não virou opus válido.');
+    }
+    if (!audioInfo && audioMarcado) {
       const bufAudio = await baixarMidia(sock, msg, audioMarcado, { chaveMensagem: chaveCitada })
         .catch(e => { console.log('⚠️ $figaudio: não baixei o áudio marcado (' + (e && e.message || e) + ')'); return null; });
       if (bufAudio) audioInfo = await extrairAudioInfo(bufAudio, maxSegundos, 'opus');

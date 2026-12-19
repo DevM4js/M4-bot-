@@ -132,6 +132,14 @@ async function normalizarAudioWhatsapp(buf, opcoes = {}) {
     fs.writeFileSync(entrada, buf);
     const antes = await probeArquivo(entrada, 20000);
     if (!antes || !antes.audio || !(antes.duracao >= (opcoes.minSegundos || 1))) return null;
+    // Caminho rápido: já é AAC em container MP4/M4A, tamanho ok e
+    // sem vídeo — o WhatsApp toca direto. Recodificar isso era
+    // metade da demora do $play no celular, sem mudar nada.
+    if (!antes.video && antes.audio.codec_name === 'aac'
+      && buf.toString('ascii', 4, 8) === 'ftyp'
+      && buf.length <= LIMITE_AUDIO_BYTES) {
+      return { buf, ...antes, mimetype: 'audio/mp4', ext: 'm4a', segundos: antes.duracao, tamanho: buf.length };
+    }
     // Bitrate que cabe no limite do WhatsApp mesmo em áudio longo
     // (podcast/set): 128k no normal, desce até 48k se precisar.
     let kbps = 128;

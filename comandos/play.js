@@ -38,16 +38,18 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
       try {
         const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 10s')), 10000));
         const s = await Promise.race([yts(q), timeout]);
-        candidatos = (s.videos || []).filter(v => v && v.url).slice(0, 5);
+        candidatos = (s.videos || []).filter(v => v && v.url).slice(0, 3);
       } catch (e) { console.log('⚠️ $play: busca yt-search falhou, usando yt-dlp:', e.message); }
-      if (!candidatos.length) candidatos = await buscarYoutube(q, 5);
+      if (!candidatos.length) candidatos = await buscarYoutube(q, 3);
       // Live e vídeo gigante não servem de música: pula antes de baixar.
       candidatos = candidatos.filter(v => !(v.duration && v.duration > 3600));
       if (!candidatos.length) { await responder(sock, msg.key.remoteJid, msg, 'Não achei essa música no YouTube 😅\nTenta com outro nome.'); return; }
       // Baixa e valida ANTES da capa: resultado quebrado/truncado
       // é descartado e o próximo vídeo da busca entra no lugar.
       let v = null, audio = null;
+      const prazo = Date.now() + 150000; // teto total: nunca mais ~10min
       for (const c of candidatos) {
+        if (Date.now() > prazo) break;
         audio = await baixarAudioInfo(c.url).catch(() => null);
         if (audio && audio.buf && audio.segundos >= 1) { v = c; break; }
         console.log('⚠️ $play: resultado sem áudio válido, tentando o próximo da busca.');
