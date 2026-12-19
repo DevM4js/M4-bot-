@@ -188,6 +188,12 @@ ${p}instrumentomusical
 
 ━━━━━━━━━━━━━━━
 
+🎙️ *VOZES COM EFEITO*
+
+${p}voz
+
+━━━━━━━━━━━━━━━
+
 🗣️ *VOZES DE TEXTO*
 
 ${p}vozrobo

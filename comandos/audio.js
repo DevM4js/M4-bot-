@@ -64,7 +64,7 @@ async function baixarDaFonte(fonte, partes) {
   return Buffer.concat(bufs);
 }
 
-module.exports = { name: 'audio', aliases: ['falar', 'voz', 'tts'], description: 'Voz em PT-BR: $audio <texto>',
+module.exports = { name: 'audio', aliases: ['falar', 'tts'], description: 'Voz em PT-BR: $audio <texto>',
  async run(sock, msg, args) {
   const jid = msg.key.remoteJid;
   const texto = args.join(' ').trim();
