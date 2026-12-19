@@ -362,6 +362,15 @@ async function start(){
     }
     // Msg propria no grupo nao traz participant: o autor e o proprio bot.
     if(msg.key.fromMe && jid.endsWith('@g.us') && !msg.key.participant) msg.key.participant=require('./utils/identidade').normalizarJid(sock.user?.id)||((config.botNumber||botNumber)?(config.botNumber||botNumber)+'@s.whatsapp.net':undefined);
+    // Anti-PV ($antipv, so dono liga): ligado, estranho que mandar
+    // mensagem/comando no PV recebe o aviso de proibido e e
+    // bloqueado no WhatsApp, antes de XP/comando/conversa. Dono,
+    // proprio numero e VIP BOT sao isentos (dentro do utils).
+    // Grupo nunca entra aqui.
+    if(!jid.endsWith('@g.us') && !msg.key.fromMe){
+      try{ if(await require('./utils/antipv').processar(sock,msg)) return; }
+      catch(e){ console.log('Erro anti-PV:',e.message); }
+    }
     // XP por mensagem: cada mensagem da XP e sobe de nivel (Bronze ate Desafiante).
     // Vale para qualquer mensagem, com ou sem comando. Cooldown de 60s anti-spam.
     // XP so vale para mensagens de outras pessoas: dono (qualquer um

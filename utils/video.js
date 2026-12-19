@@ -162,17 +162,24 @@ async function normalizarAudioWhatsapp(buf, opcoes = {}) {
   finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 }
 
-function filtroEscala(alturaMax) {
-  return `scale=w='if(gt(ih,${alturaMax}),trunc(iw*${alturaMax}/ih/2)*2,iw)':h='if(gt(ih,${alturaMax}),${alturaMax},ih)',scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`;
+// Teto pelo MAIOR lado, não pela altura: o filtro antigo limitava
+// ih<=720 e vídeo vertical de TikTok/Instagram (720x1280) saía
+// 405x720 recodificado — era a "pipoca/manteiga na tela".
+function filtroEscala(ladoMax) {
+  return `scale=w='if(gt(max(iw,ih),${ladoMax}),trunc(iw*${ladoMax}/max(iw,ih)/2)*2,iw)':h='if(gt(max(iw,ih),${ladoMax}),trunc(ih*${ladoMax}/max(iw,ih)/2)*2,ih)',scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`;
 }
 
 async function converterVideo(entrada, saida, alturaMax, info, crf, timeoutMs) {
   const duracao = info.duracao || 0;
-  let maxrateKbps = 2500;
+  let maxrateKbps = 6000;
   if (duracao > 0) {
     const totalKbps = Math.floor(((LIMITE_BYTES * 0.94) * 8) / 1024 / duracao);
-    maxrateKbps = Math.max(250, Math.min(2500, totalKbps - 96));
+    maxrateKbps = Math.max(400, Math.min(6000, totalKbps - 128));
   }
+  // Bitrate que cabe é baixo (vídeo longo): resolução menor com
+  // o mesmo bitrate fica MENOS borrada que 720p esmagado.
+  if (maxrateKbps < 450) alturaMax = Math.min(alturaMax, 640);
+  else if (maxrateKbps < 800) alturaMax = Math.min(alturaMax, 854);
   const args = ['-y', '-i', entrada];
   if (!info.audio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
   args.push('-map', '0:v:0', '-map', info.audio ? '0:a:0' : '1:a:0');
@@ -182,7 +189,7 @@ async function converterVideo(entrada, saida, alturaMax, info, crf, timeoutMs) {
     '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0',
     '-preset', 'veryfast', '-crf', String(crf),
     '-maxrate', `${maxrateKbps}k`, '-bufsize', `${maxrateKbps * 2}k`,
-    '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '44100',
+    '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100',
     '-movflags', '+faststart', '-shortest', saida,
   );
   await execFileAsync('ffmpeg', args, { timeout: timeoutMs || 90000, maxBuffer: 4 * 1024 * 1024 });
@@ -207,8 +214,34 @@ async function normalizarVideoWhatsappInfo(buf, timeoutMs) {
     fs.writeFileSync(entrada, buf);
     const info = await probeArquivo(entrada, 20000);
     if (!info || !info.video || !(info.duracao >= 0.5)) return null;
-    let out = await converterVideo(entrada, saida, 720, info, 23, timeoutMs).catch(() => null);
-    if (!out) out = await converterVideo(entrada, saida, 480, info, 28, timeoutMs).catch(() => null);
+    // CAMINHO RÁPIDO (qualidade + velocidade): já é H.264/yuv420p
+    // + AAC, cabe no WhatsApp e não é gigante — NÃO recodifica.
+    // Recodificar tudo era o que borrava (crf/maxrate/escala) e
+    // demorava minutos no celular. Só remux pra faststart se faltar.
+    const jaBom = info.video.codec_name === 'h264' && info.video.pix_fmt === 'yuv420p'
+      && info.audio && info.audio.codec_name === 'aac'
+      && buf.length <= LIMITE_BYTES
+      && Math.max(info.video.width || 0, info.video.height || 0) <= 1920;
+    if (jaBom) {
+      if (buf.toString('ascii', 4, 8) === 'ftyp' && moovAntesDoMdat(buf)) {
+        const validado = await validarVideoWhatsapp(buf, { timeoutMs: 20000 });
+        if (validado) return { buf, ...validado };
+      } else {
+        try {
+          await execFileAsync('ffmpeg', ['-y', '-i', entrada, '-map', '0:v:0', '-map', '0:a:0',
+            '-c', 'copy', '-movflags', '+faststart', saida],
+            { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+          const remux = fs.readFileSync(saida);
+          const validado = await validarVideoWhatsapp(remux, { timeoutMs: 20000 });
+          if (validado) return { buf: remux, ...validado };
+        } catch (e) { /* cai pra conversão abaixo */ }
+      }
+    }
+    // Precisa converter (codec errado ou >16MB): maior lado 1280
+    // (vertical fica 720x1280), crf 20, bitrate calculado pra
+    // caber nos 16MB sem esmagar. Segunda passada só se estourar.
+    let out = await converterVideo(entrada, saida, 1280, info, 20, timeoutMs).catch(() => null);
+    if (!out) out = await converterVideo(entrada, saida, 960, info, 23, timeoutMs).catch(() => null);
     if (!out) return null;
     if (info.duracao > 5 && out.duracao < info.duracao * 0.85) return null;
     return out;
@@ -257,7 +290,7 @@ async function baixarENormalizar(url, timeoutMs, referer) {
   const axios = require('axios');
   let origem = referer || '';
   if (!origem) { try { origem = new URL(url).origin + '/'; } catch (e) {} }
-  for (let tentativa = 0; tentativa < 2; tentativa++) {
+  for (let tentativa = 0; tentativa < 2; tentativa++) { // 2ª só se a rede falhar
     try {
       const r = await axios.get(url, {
         responseType: 'arraybuffer', timeout: timeoutMs || 60000,
@@ -273,6 +306,7 @@ async function baixarENormalizar(url, timeoutMs, referer) {
       if (esperado && buf.length < esperado) continue;
       const pronto = await normalizarVideoWhatsapp(buf, timeoutMs);
       if (pronto) return pronto;
+      return null; // baixou mas não validou: baixar de novo não muda nada
     } catch (e) { /* tenta de novo uma vez */ }
   }
   return null;

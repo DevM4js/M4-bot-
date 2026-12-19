@@ -64,6 +64,7 @@ ${p}resetrank
 ${p}gerarlid
 ${p}apis
 ${p}mudarapi
+${p}antipv
 ${p}atualizar
 
 ╰━━━『 ☠️ ${config.botName} • Vinícius (M4) 』━━━╯`; }

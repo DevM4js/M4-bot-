@@ -151,27 +151,27 @@ async function viaYtdlCore(url, tipo, limite, timeoutMs) {
       const stream = yt.download(info, { quality: Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } });
       return await coletar(stream, limite, timeoutMs);
     }
-    // Vídeo: mp4 com áudio+vídeo, qualidade média (até 480p se tiver).
+    // Vídeo: mp4 com áudio+vídeo, maior lado até 1280 (720p/720x1280).
     const formatos = info.formats || [];
     const progressivo = formatos.some((f) => f.hasAudio && f.hasVideo && f.container === 'mp4' && !f.isOtf && !f.isHLS);
     if (progressivo) {
       const stream = yt.download(info, {
         quality: Quality.Highest,
         filter: [
-          (f) => f.hasAudio && f.hasVideo && f.container === 'mp4' && (f.height || 0) <= 480,
+          (f) => f.hasAudio && f.hasVideo && f.container === 'mp4' && Math.max(f.width || 0, f.height || 0) <= 1280,
           (f) => f.hasAudio && f.hasVideo && f.container === 'mp4',
         ],
       });
       return await coletar(stream, limite, timeoutMs);
     }
     // O YouTube quase não entrega mais vídeo+áudio juntos: baixa os dois
-    // separados (vídeo mp4 até 480p + melhor áudio) e junta com ffmpeg.
+    // separados (vídeo mp4 maior lado até 1280 + melhor áudio) e junta.
     const videos = formatos.filter((f) => f.hasVideo && !f.hasAudio && f.container === 'mp4' && !f.isOtf && !f.isHLS);
     const audios = formatos.filter((f) => f.hasAudio && !f.hasVideo && !f.isOtf && !f.isHLS);
     if (!videos.length || !audios.length) return null;
     videos.sort((a, b) => (a.height || 0) - (b.height || 0));
-    const ate480 = videos.filter((f) => (f.height || 0) <= 480);
-    const candidatos = ate480.length ? ate480 : videos;
+    const ate1280 = videos.filter((f) => Math.max(f.width || 0, f.height || 0) <= 1280);
+    const candidatos = ate1280.length ? ate1280 : videos;
     const h264 = candidatos.filter((f) => String(f.videoCodec || '').startsWith('avc1'));
     const fmtVideo = h264.length ? h264[h264.length - 1] : candidatos[candidatos.length - 1];
     audios.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
@@ -263,16 +263,19 @@ async function baixarAudio(url) {
 // Vídeo idem: H.264/yuv420p + AAC + faststart + duração provados.
 async function baixarVideoInfo(url) {
   if (!urlValida(url)) return null;
+  // Maior lado <=1280: paisagem pega 720p, vertical (Shorts)
+  // pega 720x1280 — height<=720 esmagava vertical pra 405px.
+  const bom = 'bv*[vcodec^=avc1][width<=1280][height<=1280]+ba[ext=m4a]/bv*[width<=1280][height<=1280]+ba/b[width<=1280][height<=1280]/b'; // avc1=H.264: AV1/VP9 obriga recodificar (lento e borra)
   const tentativas = [
-    () => viaYtDlp(url, 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b', LIMITE_VIDEO, TIMEOUT_VIDEO),
-    () => viaYtdlCore(url, 'video', LIMITE_VIDEO, TIMEOUT_VIDEO),
-    () => viaYtDlp(url, 'bv*[height<=480]+ba/b[height<=480]/b', LIMITE_VIDEO, TIMEOUT_VIDEO),
+    () => viaYtDlp(url, bom, LIMITE_VIDEO, 60000, null, true),
+    () => viaYtdlCore(url, 'video', LIMITE_VIDEO, 45000),
+    () => viaYtDlp(url, 'bv*[height<=720]+ba/b[height<=720]/b', LIMITE_VIDEO, 45000, null, true),
   ];
   for (const tentar of tentativas) {
     try {
       const bruto = await tentar();
       if (!bruto) continue;
-      const pronto = await normalizarVideoWhatsappInfo(bruto, 90000);
+      const pronto = await normalizarVideoWhatsappInfo(bruto, 60000);
       if (pronto) return { ...pronto, mimetype: 'video/mp4', ext: 'mp4', tipo: 'video' };
       console.log('⚠️ vídeo do YouTube não validou (codec/duração/arquivo), tentando outra fonte.');
     } catch (e) {}
@@ -293,7 +296,7 @@ function viaYtDlpInfo(url, formato, limite, timeoutMs) {
     try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4dl-')); } catch (e) { return resolve(null); }
     const saida = path.join(dir, 'midia.%(ext)s');
     try {
-      execFile('yt-dlp', argsYtDlp(formato, saida, url),
+      execFile('yt-dlp', argsYtDlp(formato, saida, url, null, true),
         { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err) => {
           try {
             if (err) { logErroYtDlp(err); limpar(); return resolve(null); }
@@ -317,9 +320,9 @@ function infoMidia(url) {
   return new Promise((resolve) => {
     if (!url || !/^https?:\/\//i.test(String(url).trim())) return resolve(null);
     try {
-      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--socket-timeout', '15',
+      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--socket-timeout', '8',
         '--skip-download', '-J', '--user-agent', UA, '--', String(url).trim()],
-        { timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+        { timeout: 15000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
           try {
             if (err || !stdout) return resolve(null);
             const d = JSON.parse(stdout);
@@ -383,29 +386,32 @@ async function baixarGenerico(url, opcoes = {}) {
   // Instagram/TikTok muitas vezes só entregam vídeo e áudio
   // SEPARADOS — o formato antigo ('best[...]') falhava ou pegava
   // só um pedaço, e o download "dava erro" sem baixar nada.
+  // 2 tentativas no máximo, timeout curto: antes eram 4 formatos
+  // x 90s + normalizar 90s cada = até ~12min num link só.
+  const bomVideo = 'bv*[vcodec^=avc1][width<=1280][height<=1280]+ba[ext=m4a]/bv*[width<=1280][height<=1280]+ba/b[width<=1280][height<=1280]/b';
   const formatos = modo === 'audio'
-    ? ['ba[ext=m4a]/ba/bestaudio/b', 'bestaudio/best', 'b']
-    : modo === 'video'
-      ? ['bv*[height<=720]+ba/b[height<=720]/b', 'b[ext=mp4]/bv*+ba/b', 'bv*[height<=480]+ba/b[height<=480]/b', 'b']
-      : ['bv*[height<=720]+ba/b[height<=720]/b', 'b[ext=mp4]/bv*+ba/b', 'bv*[height<=480]+ba/b[height<=480]/b', 'ba/b'];
+    ? ['ba[ext=m4a]/ba/bestaudio/b', 'bestaudio/best']
+    : [bomVideo, 'b[ext=mp4]/bv*+ba/b'];
+  let tentativa = 0;
   for (const formato of formatos) {
+    tentativa++;
     try {
-      const r = await viaYtDlpInfo(alvo, formato, modo === 'audio' ? LIMITE_AUDIO : LIMITE_VIDEO, TIMEOUT_VIDEO);
+      const r = await viaYtDlpInfo(alvo, formato, modo === 'audio' ? LIMITE_AUDIO : LIMITE_VIDEO, tentativa === 1 ? 60000 : 45000);
       if (!r) continue;
       const audio = ['mp3','m4a','opus','ogg','wav','aac','flac'].includes(r.ext);
       // Genérico também só entrega mídia validada/normalizada.
       // WebM pode ser áudio ou vídeo: o ffprobe decide na conversão.
       if (modo !== 'video' && (audio || modo === 'audio')) {
-        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 90000 });
+        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 45000 });
         if (pronto) return { ...pronto, tipo: 'audio' };
         if (modo === 'audio') continue;
       }
       if (modo !== 'audio') {
-        const video = await normalizarVideoWhatsappInfo(r.buf, 90000);
+        const video = await normalizarVideoWhatsappInfo(r.buf, 60000);
         if (video) return { ...video, mimetype: 'video/mp4', ext: 'mp4', tipo: 'video' };
       }
       if (modo !== 'video' && !audio) {
-        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 90000 });
+        const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 45000 });
         if (pronto) return { ...pronto, tipo: 'audio' };
       }
       console.log('⚠️ download genérico baixou mas não validou, tentando outro formato.');

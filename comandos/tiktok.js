@@ -32,8 +32,9 @@ module.exports = { name: 'tiktok', aliases: ['tt'], description: 'Baixa video do
       autor = (d.author && (d.author.nickname || d.author.unique_id)) || '';
       duracao = Number(d.duration) || 0;
       musica = (d.music_info && d.music_info.title) || '';
-      for (const link of [d.play, d.wmplay, d.hdplay].filter(Boolean)) {
-        const video = await baixarENormalizar(link, 60000, 'https://www.tiktok.com/');
+      // HD primeiro: o 'play' comum é o borrado.
+      for (const link of [d.hdplay, d.play, d.wmplay].filter(Boolean)) {
+        const video = await baixarENormalizar(link, 45000, 'https://www.tiktok.com/');
         if (video) {
           await sock.sendMessage(jid, { video, mimetype: 'video/mp4', caption: legenda() }, { quoted: msg });
           return;
