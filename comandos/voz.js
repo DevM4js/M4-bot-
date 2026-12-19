@@ -13,7 +13,7 @@ function painel(p) {
   const linhas = Object.entries(VOZES)
     .map(([chave, v]) => `${v.emoji} ${p}voz ${chave} — ${v.nome}`)
     .join('\n');
-  return `╭━━━『 🎙️ VOZES DO M4 BOT 』━━━╮\n\n${linhas}\n\n━━━━━━━━━━━━━━━\n\n🎧 *Respondendo um áudio:*\n${p}voz esquilo\n\n✍️ *Falando um texto:*\n${p}voz alienigena eu vim em paz terráqueos\n\n╰━━━『 ☠️ M4 BOT ☠️ 』━━━╯`;
+  return `╭━━━『 🎙️ VOZES DO M4 BOT 』━━━╮\n\n${linhas}\n\n🦑🇧🇷 lula e bolsonaro são só efeito de brincadeira no áudio, não é a voz de verdade deles.\n\n━━━━━━━━━━━━━━━\n\n🎧 *Respondendo um áudio:*\n${p}voz esquilo\n\n✍️ *Falando um texto:*\n${p}voz alienigena eu vim em paz terráqueos\n\n╰━━━『 ☠️ M4 BOT ☠️ 』━━━╯`;
 }
 
 module.exports = { name: 'voz', aliases: ['vozes', 'efeitoaudio'], description: 'Vozes com efeito: $voz esquilo (respondendo áudio ou com texto)',

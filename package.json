@@ -1,6 +1,6 @@
 {
   "name": "m4-bot",
-  "version": "2.18.44",
+  "version": "2.18.45",
   "description": "M4 BOT completo - WhatsApp bot Node.js + Baileys, prefixo $, pareamento por codigo",
   "main": "index.js",
   "type": "commonjs",

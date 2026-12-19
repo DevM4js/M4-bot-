@@ -32,12 +32,18 @@ const VOZES = {
   reverso:    { emoji: '⏪', nome: 'Reverso', filtro: 'areverse' },
   rapido:     { emoji: '⚡', nome: 'Rápido', filtro: pitchTempo(1.25, 1.9) },
   lento:      { emoji: '🐌', nome: 'Lento', filtro: pitchTempo(0.78, 0.55) },
+  // Caricaturas de brincadeira (efeito no áudio, não é a voz
+  // de verdade de ninguém): lula grave/arrastado/rouco,
+  // bolsonaro agudo/nasal/rápido/comprimido.
+  lula:       { emoji: '🦑', nome: 'Lula (brincadeira)', filtro: `${pitchTempo(0.78, 0.84)},bass=g=7,treble=g=-5,acrusher=bits=10:mix=0.28:mode=log,vibrato=f=4.5:d=0.18` },
+  bolsonaro:  { emoji: '🇧🇷', nome: 'Bolsonaro (brincadeira)', filtro: `${pitchTempo(1.18, 1.2)},highpass=f=280,equalizer=f=1300:width_type=o:width=1.2:g=7,treble=g=3,acompressor=threshold=-18dB:ratio=4:attack=5:release=120` },
 };
 // Apelidos fáceis (sem acento, minúsculo).
 const APELIDOS = {
   alvin: 'esquilo', chipmunk: 'esquilo', et: 'alienigena', alien: 'alienigena',
   grave: 'monstro', demonio: 'monstro', agudo: 'crianca', fino: 'crianca',
   velho: 'idoso', eco: 'caverna', reversa: 'reverso', invertido: 'reverso',
+  lulinha: 'lula', bolso: 'bolsonaro', mito: 'bolsonaro', jair: 'bolsonaro',
 };
 
 function normalizar(t) {
