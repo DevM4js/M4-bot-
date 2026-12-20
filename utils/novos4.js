@@ -15,6 +15,7 @@ const { responder } = require('./header');
 const { enviarGifSfw } = require('./gif');
 const { idDoRemetente } = require('./identidade');
 const youtube = require('./youtube');
+const { acompanharDownload, textoErroDownload } = require('./downloadAviso');
 
 const SEP = vida.SEP;
 const sorteia = vida.sorteia;
@@ -687,25 +688,27 @@ async function baixaraudio(sock, msg, args) {
   const entrada = (args || []).join(' ').trim();
   if (!entrada) { await responder(sock, jid(msg), msg, 'Use: $baixaraudio <link ou nome da música>\nEx: $baixaraudio https://youtu.be/...'); return; }
   await responder(sock, jid(msg), msg, vida.esperaMusica());
+  const aviso = acompanharDownload(sock, msg);
   let audio = null; let titulo = '';
   if (/^https?:\/\//i.test(entrada)) {
     const url = entrada.split(/\s+/)[0];
     const [a, info] = await Promise.all([
-      (youtube.urlValida(url) ? youtube.baixarAudioInfo(url) : Promise.resolve(null)).catch(() => null),
+      (youtube.urlValida(url) ? youtube.baixarAudioInfo(url, aviso.opcoes) : Promise.resolve(null)).catch(() => null),
       youtube.infoMidia(url).catch(() => null),
     ]);
     audio = a; titulo = (info && info.titulo) || '';
     if (!audio) {
-      const r = await youtube.baixarGenerico(url, { modo: 'audio' }).catch(() => null);
+      const r = await youtube.baixarGenerico(url, { modo: 'audio', ...aviso.opcoes }).catch(() => null);
       if (r && r.tipo === 'audio') audio = r;
     }
   } else {
     for (const v of await buscarYoutube(entrada, 900)) {
-      audio = await youtube.baixarAudioInfo(v.url).catch(() => null);
+      audio = await youtube.baixarAudioInfo(v.url, aviso.opcoes).catch(() => null);
       if (audio && audio.segundos >= 1) { titulo = v.title || ''; break; }
     }
   }
-  if (!audio) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar esse áudio 😅 Confere se o link é público ou tenta outro nome.')); return; }
+  aviso.encerrar();
+  if (!audio) { await responder(sock, jid(msg), msg, vida.erro(textoErroDownload(aviso.motivo()))); return; }
   const nomeArq = (titulo || 'audio').replace(/[\\/:*?"<>|]/g, '').slice(0, 80);
   await sock.sendMessage(jid(msg), { audio: audio.buf, mimetype: audio.mimetype || 'audio/mp4', ptt: false, fileName: `${nomeArq}.${audio.ext || 'm4a'}`, seconds: Math.max(1, Math.round(audio.segundos || 1)) }, { quoted: msg });
   if (titulo) await responder(sock, jid(msg), msg, `🎵 *${titulo}*\n⏱️ Duração: ${youtube.fmtDuracao(audio.segundos)}\n${SEP}\n📥 Baixado pelo M4 BOT!`);
@@ -714,25 +717,27 @@ async function baixarvideo(sock, msg, args) {
   const entrada = (args || []).join(' ').trim();
   if (!entrada) { await responder(sock, jid(msg), msg, 'Use: $baixarvideo <link ou nome do vídeo>\nEx: $baixarvideo https://youtu.be/...'); return; }
   await responder(sock, jid(msg), msg, vida.espera('seu vídeo'));
+  const aviso = acompanharDownload(sock, msg);
   let video = null; let titulo = '';
   if (/^https?:\/\//i.test(entrada)) {
     const url = entrada.split(/\s+/)[0];
     const [v, info] = await Promise.all([
-      (youtube.urlValida(url) ? youtube.baixarVideoInfo(url) : Promise.resolve(null)).catch(() => null),
+      (youtube.urlValida(url) ? youtube.baixarVideoInfo(url, aviso.opcoes) : Promise.resolve(null)).catch(() => null),
       youtube.infoMidia(url).catch(() => null),
     ]);
     video = v; titulo = (info && info.titulo) || '';
     if (!video) {
-      const r = await youtube.baixarGenerico(url, { modo: 'video' }).catch(() => null);
+      const r = await youtube.baixarGenerico(url, { modo: 'video', ...aviso.opcoes }).catch(() => null);
       if (r && r.tipo === 'video') video = r;
     }
   } else {
     for (const v of await buscarYoutube(entrada, 600)) {
-      video = await youtube.baixarVideoInfo(v.url).catch(() => null);
+      video = await youtube.baixarVideoInfo(v.url, aviso.opcoes).catch(() => null);
       if (video && video.segundos >= 0.5) { titulo = v.title || ''; break; }
     }
   }
-  if (!video) { await responder(sock, jid(msg), msg, vida.erro('Não consegui baixar esse vídeo 😅 Confere se o link é público ou tenta outro nome.')); return; }
+  aviso.encerrar();
+  if (!video) { await responder(sock, jid(msg), msg, vida.erro(textoErroDownload(aviso.motivo()))); return; }
   const legenda = [titulo ? `🎬 *${titulo.slice(0, 200)}*` : '🎬 Tá na mão!', `⏱️ Duração: ${youtube.fmtDuracao(video.segundos)}`, SEP, '📥 Baixado pelo M4 BOT!'].join('\n');
   await sock.sendMessage(jid(msg), { video: video.buf, mimetype: 'video/mp4', caption: legenda }, { quoted: msg });
 }

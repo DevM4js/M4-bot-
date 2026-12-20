@@ -8,12 +8,14 @@ const vida = require('../utils/vida');
 const axios = require('axios');
 const { baixarENormalizar } = require('../utils/video');
 const { baixarGenerico, fmtDuracao } = require('../utils/youtube');
+const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
 module.exports = { name: 'twitter', aliases: ['x', 'tw'], description: 'Baixa video/foto do X (Twitter)',
   async run(sock, msg, args) {
     const jid = msg.key.remoteJid;
     const url = (args || []).find(a => /^https?:\/\//i.test(a)) || '';
     if (!/twitter\.com|x\.com/i.test(url)) { await responder(sock, jid, msg, '🐦 Use: $twitter <link do X/Twitter>'); return; }
     await responder(sock, jid, msg, vida.espera('seu vídeo'));
+    const aviso = acompanharDownload(sock, msg);
     let texto = ''; let autor = '';
     const legenda = (extra) => [
       autor ? `🐦 *@${autor}*` : '🐦 X (Twitter)',
@@ -42,7 +44,7 @@ module.exports = { name: 'twitter', aliases: ['x', 'tw'], description: 'Baixa vi
         variantes.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
         const links = [v.url, ...variantes.map(x => x.url)].filter(Boolean);
         for (const link of [...new Set(links)]) {
-          const video = await baixarENormalizar(link, 60000, 'https://x.com/');
+          const video = await baixarENormalizar(link, 30000, 'https://x.com/', aviso.opcoes);
           if (video) {
             await sock.sendMessage(jid, { video, mimetype: 'video/mp4', caption: legenda(v.duration ? `⏱️ Duração: ${fmtDuracao(v.duration)}` : '') }, { quoted: msg });
             return;
@@ -67,11 +69,12 @@ module.exports = { name: 'twitter', aliases: ['x', 'tw'], description: 'Baixa vi
     }
     // Reserva: yt-dlp direto no link do post.
     try {
-      const r = await baixarGenerico(url, { modo: 'video' });
+      const r = await baixarGenerico(url, { modo: 'video', ...aviso.opcoes });
       if (r && r.tipo === 'video') {
         await sock.sendMessage(jid, { video: r.buf, mimetype: 'video/mp4', caption: legenda(`⏱️ Duração: ${fmtDuracao(r.segundos)}`) }, { quoted: msg });
         return;
       }
     } catch (e) {}
-    await responder(sock, jid, msg, vida.erro('baixar esse post do X agora. 😅\nConfere se o link tá certo e se o post é público.'));
+    aviso.encerrar();
+    await responder(sock, jid, msg, vida.erro(textoErroDownload(aviso.motivo())));
   } };

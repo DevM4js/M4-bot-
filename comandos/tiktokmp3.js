@@ -8,12 +8,14 @@ const vida = require('../utils/vida');
 const axios = require('axios');
 const { normalizarAudioWhatsapp } = require('../utils/video');
 const { baixarGenerico, fmtDuracao } = require('../utils/youtube');
+const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
 module.exports = { name: 'tiktokmp3', aliases: ['ttmp3'], description: 'Baixa so o audio do TikTok',
   async run(sock, msg, args) {
     const jid = msg.key.remoteJid;
     const url = (args || []).find(a => /^https?:\/\//i.test(a)) || '';
     if (!url || !/tiktok\.com/i.test(url)) { await responder(sock, jid, msg, '🎵 Use: $tiktokmp3 <link do TikTok>'); return; }
     await responder(sock, jid, msg, vida.espera('seu áudio'));
+    const aviso = acompanharDownload(sock, msg);
     let titulo = ''; let autor = '';
     try {
       const r = await axios.get(`${apis.get('tiktok')}/api/?url=${encodeURIComponent(url)}`, { timeout: 15000 });
@@ -39,7 +41,7 @@ module.exports = { name: 'tiktokmp3', aliases: ['ttmp3'], description: 'Baixa so
     } catch (e) { console.log('⚠️ $tiktokmp3: API falhou, tentando yt-dlp:', e.message); }
     // Reserva: yt-dlp extraindo só o áudio do vídeo.
     try {
-      const r = await baixarGenerico(url, { modo: 'audio' });
+      const r = await baixarGenerico(url, { modo: 'audio', ...aviso.opcoes });
       if (r && r.tipo === 'audio') {
         const nomeArq = (titulo || 'tiktok').replace(/[\\/:*?"<>|]/g, '').slice(0, 80);
         await sock.sendMessage(jid, { audio: r.buf, mimetype: r.mimetype || 'audio/mp4', fileName: `${nomeArq}.${r.ext || 'm4a'}`, seconds: Math.max(1, Math.round(r.segundos || 1)) }, { quoted: msg });
@@ -47,5 +49,6 @@ module.exports = { name: 'tiktokmp3', aliases: ['ttmp3'], description: 'Baixa so
         return;
       }
     } catch (e) {}
-    await responder(sock, jid, msg, vida.erro('baixar o áudio desse TikTok agora. 😅\nConfere se o link tá certo e se o vídeo é público.'));
+    aviso.encerrar();
+    await responder(sock, jid, msg, vida.erro(textoErroDownload(aviso.motivo())));
   } };

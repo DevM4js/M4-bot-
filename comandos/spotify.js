@@ -9,6 +9,7 @@ const axios = require('axios');
 const vida = require('../utils/vida');
 const yts = require('yt-search');
 const { baixarAudioInfo, fmtDuracao } = require('../utils/youtube');
+const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
 
 async function dadosDoLink(url) {
   // oEmbed público do Spotify: título, autor e capa, sem chave.
@@ -39,6 +40,7 @@ module.exports = { name: 'spotify', aliases: ['spot'], description: 'Baixa music
     const entrada = (args || []).join(' ').trim();
     if (!entrada) { await responder(sock, jid, msg, '🎧 Use: $spotify <nome da música ou link do Spotify>\nEx: $spotify nome da música'); return; }
     await responder(sock, jid, msg, vida.esperaMusica());
+    const aviso = acompanharDownload(sock, msg);
     try {
       let dados = null;
       const ehLinkSpotify = /open\.spotify\.com\/(intl-[a-z-]+\/)?(track|album|playlist|episode)\//i.test(entrada);
@@ -60,9 +62,9 @@ module.exports = { name: 'spotify', aliases: ['spot'], description: 'Baixa music
       // resultado quebrado é descartado e o próximo entra.
       let audio = null; let achado = null;
       try {
-        const s = await Promise.race([yts(termo), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+        const s = await Promise.race([yts(termo), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))]);
         for (const v of (s.videos || []).filter(v => v && v.url).slice(0, 5)) {
-          audio = await baixarAudioInfo(v.url).catch(() => null);
+          audio = await baixarAudioInfo(v.url, aviso.opcoes).catch(() => null);
           if (audio && audio.buf && audio.segundos >= 1) { achado = v; break; }
         }
       } catch (e) {}
@@ -87,7 +89,8 @@ module.exports = { name: 'spotify', aliases: ['spot'], description: 'Baixa music
         await responder(sock, jid, msg, ficha);
       }
       if (!audio) {
-        await responder(sock, jid, msg, vida.erro(`baixar o áudio dessa faixa agora. 😅${dados && dados.previa ? `\n▶️ Prévia: ${dados.previa}` : ''}\nTenta de novo ou usa $play ${termo}`));
+        aviso.encerrar();
+        await responder(sock, jid, msg, vida.erro(textoErroDownload(aviso.motivo()) + `${dados && dados.previa ? `\n▶️ Prévia: ${dados.previa}` : ''}\nOu usa $play ${termo}`));
         return;
       }
       const nomeArq = `${titulo}${artista ? ' - ' + artista : ''}`.replace(/[\\/:*?"<>|]/g, '').slice(0, 80);

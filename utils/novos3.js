@@ -11,6 +11,7 @@ const grupo = require('./grupo');
 const atividade = require('./atividade');
 const { responder } = require('./header');
 const { baixarGenerico, infoMidia, fmtDuracao } = require('./youtube');
+const { acompanharDownload, textoErroDownload } = require('./downloadAviso');
 
 const SEP = vida.SEP;
 const sorteia = vida.sorteia;
@@ -63,16 +64,15 @@ async function baixar(sock, msg, args, rotulo, opcoes = {}) {
     `Aguarde um instante, tô pegando esse arquivo... 🎬`,
     `Já vou buscar! Só um segundinho... ⏳✨`,
   ]));
+  const aviso = acompanharDownload(sock, msg);
   // Dados do link em paralelo com o download (legenda bonita).
   const [r, info] = await Promise.all([
-    baixarGenerico(url, opcoes).catch(() => null),
+    baixarGenerico(url, { ...opcoes, ...aviso.opcoes }).catch(() => null),
     infoMidia(url).catch(() => null),
   ]);
+  aviso.encerrar();
   if (!r) {
-    const dica = /instagram|facebook/i.test(url)
-      ? '\nNesse site, post privado ou que pede login não baixa — tenta um link público.'
-      : '\nConfere se o link tá certo e se o vídeo é público (privado não baixa).';
-    await dizer(sock, msg, vida.erro(`baixar esse link agora. 😅${dica} Arquivo muito grande também não vai.`));
+    await dizer(sock, msg, vida.erro(textoErroDownload(aviso.motivo())));
     return;
   }
   const titulo = (info && info.titulo) || '';

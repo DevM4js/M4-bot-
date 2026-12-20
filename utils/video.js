@@ -240,8 +240,9 @@ async function normalizarVideoWhatsappInfo(buf, timeoutMs) {
     // Precisa converter (codec errado ou >16MB): maior lado 1280
     // (vertical fica 720x1280), crf 20, bitrate calculado pra
     // caber nos 16MB sem esmagar. Segunda passada só se estourar.
-    let out = await converterVideo(entrada, saida, 1280, info, 20, timeoutMs).catch(() => null);
-    if (!out) out = await converterVideo(entrada, saida, 960, info, 23, timeoutMs).catch(() => null);
+    const orcamento = timeoutMs || 180000;
+    let out = await converterVideo(entrada, saida, 1280, info, 20, Math.floor(orcamento * 0.65)).catch(() => null);
+    if (!out) out = await converterVideo(entrada, saida, 960, info, 23, Math.floor(orcamento * 0.35)).catch(() => null);
     if (!out) return null;
     if (info.duracao > 5 && out.duracao < info.duracao * 0.85) return null;
     return out;
@@ -283,32 +284,89 @@ async function comprimirGifMp4(buf, timeoutMs) {
   finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 }
 
-// Baixa vídeo de URL e só devolve normalizado/validado.
-// Referer certo importa: CDN de TikTok/X recusa (403) pedido sem
-// ele, e era um dos motivos do download "dar erro" no celular.
-async function baixarENormalizar(url, timeoutMs, referer) {
+// Baixa vídeo de URL (CDN do TikTok/X) e só devolve normalizado/
+// validado. Referer certo importa: CDN recusa (403) sem ele.
+// TEMPO (v2.18.49): antes era um timeout total no axios — rede
+// fraca matava download andando. Agora é stream com stall
+// detection (parou 30s sem baixar nada, desiste), teto total de
+// 5min, e a 2ª tentativa RETOMA de onde parou (Range) quando o
+// CDN aceita. opcoes: { aoProgredir, aoErro } (downloadAviso).
+async function baixarENormalizar(url, timeoutMs, referer, opcoes = {}) {
   const axios = require('axios');
   let origem = referer || '';
   if (!origem) { try { origem = new URL(url).origin + '/'; } catch (e) {} }
-  for (let tentativa = 0; tentativa < 2; tentativa++) { // 2ª só se a rede falhar
+  const stallMs = Math.min(timeoutMs || 30000, 30000);
+  const tetoMs = 5 * 60000;
+  let parcial = Buffer.alloc(0);
+  let motivo = 'rede';
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
     try {
+      const headers = {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+        ...(origem ? { Referer: origem } : {}),
+        ...(parcial.length ? { Range: `bytes=${parcial.length}-` } : {}),
+      };
       const r = await axios.get(url, {
-        responseType: 'arraybuffer', timeout: timeoutMs || 60000,
+        responseType: 'stream', timeout: 30000, // só pra abrir a conexão
         maxContentLength: 32 * 1024 * 1024, maxBodyLength: 32 * 1024 * 1024,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
-          ...(origem ? { Referer: origem } : {}),
-        },
+        headers, validateStatus: (st) => st === 200 || st === 206,
       });
-      const buf = Buffer.from(r.data);
-      if (buf.length < 10000) continue;
-      const esperado = Number(r.headers && r.headers['content-length']) || 0;
-      if (esperado && buf.length < esperado) continue;
-      const pronto = await normalizarVideoWhatsapp(buf, timeoutMs);
+      if (parcial.length && r.status === 200) parcial = Buffer.alloc(0); // CDN ignorou o Range: recomeça
+      const total = Number(r.headers && r.headers['content-length']) || 0;
+      const esperado = total ? parcial.length + total : 0;
+      const inicio = Date.now();
+      let ultimoDado = inicio;
+      const buf = await new Promise((resolve) => {
+        const chunks = parcial.length ? [parcial] : [];
+        let tamanho = parcial.length;
+        let acabou = false;
+        const terminar = (b, m) => {
+          if (acabou) return;
+          acabou = true;
+          clearInterval(vigia);
+          if (m) motivo = m;
+          parcial = Buffer.concat(chunks);
+          resolve(b);
+        };
+        const vigia = setInterval(() => {
+          const agora = Date.now();
+          try {
+            if (opcoes.aoProgredir) opcoes.aoProgredir({
+              fase: 'baixando',
+              pct: esperado ? (tamanho / esperado) * 100 : null,
+              bytes: tamanho, segundos: (agora - inicio) / 1000,
+            });
+          } catch (e) {}
+          if (agora - inicio > tetoMs) { try { r.data.destroy(); } catch (e) {} terminar(null, 'lento'); }
+          else if (agora - ultimoDado > stallMs) { try { r.data.destroy(); } catch (e) {} terminar(null, 'travou'); }
+        }, 1000);
+        if (vigia.unref) vigia.unref();
+        r.data.on('data', (c) => {
+          chunks.push(c);
+          tamanho += c.length;
+          ultimoDado = Date.now();
+          if (tamanho > 32 * 1024 * 1024) { try { r.data.destroy(); } catch (e) {} terminar(null, 'grande'); }
+        });
+        r.data.on('end', () => terminar(Buffer.concat(chunks)));
+        r.data.on('error', () => terminar(null, 'rede'));
+      });
+      if (!buf) {
+        if (motivo === 'grande' || motivo === 'lento') break;
+        continue; // travou/rede: 2ª tentativa retoma do parcial
+      }
+      if (buf.length < 10000) { motivo = 'formato'; break; }
+      if (esperado && buf.length < esperado) { motivo = 'rede'; parcial = buf; continue; }
+      const pronto = await normalizarVideoWhatsapp(buf, 180000);
       if (pronto) return pronto;
-      return null; // baixou mas não validou: baixar de novo não muda nada
-    } catch (e) { /* tenta de novo uma vez */ }
+      motivo = 'formato';
+      break; // baixou mas não validou: baixar de novo não muda nada
+    } catch (e) {
+      const st = e && e.response && e.response.status;
+      motivo = st === 403 || st === 404 ? 'link' : 'rede';
+      if (motivo === 'link') break;
+    }
   }
+  try { if (opcoes.aoErro) opcoes.aoErro(motivo); } catch (e) {}
   return null;
 }
 

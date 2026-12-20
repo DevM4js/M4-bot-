@@ -4,20 +4,23 @@ const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const yts = require('yt-search');
 const { baixarAudioInfo, infoMidia, buscarYoutube, fmtDuracao, urlValida } = require('../utils/youtube');
+const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
 function fmtViews(n) { try { return Number(n).toLocaleString('pt-BR'); } catch (e) { return String(n || 0); } }
 module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], description: 'Baixa audio do YouTube (yt-dlp)',
   async run(sock, msg, args) {
     const q = args.join(' ');
     if (!q) { await responder(sock, msg.key.remoteJid, msg, 'Me diz o nome da música! 🎵\nExemplo: $play nome da música'); return; }
     if (/open\.spotify\.com/i.test(q)) { await responder(sock, msg.key.remoteJid, msg, '🎧 Link do Spotify é no $spotify <link> — lá vai capa, dados e o áudio!'); return; }
+    let aviso = null;
     try {
       await responder(sock, msg.key.remoteJid, msg, vida.esperaMusica());
+      aviso = acompanharDownload(sock, msg);
       // Link direto do YouTube: baixa ele mesmo, sem buscar o
       // link como se fosse nome de música.
       if (urlValida(q)) {
         const link = q.split(/\s+/)[0];
         const [audio, info] = await Promise.all([
-          baixarAudioInfo(link).catch(() => null),
+          baixarAudioInfo(link, aviso.opcoes).catch(() => null),
           infoMidia(link).catch(() => null),
         ]);
         if (!audio) throw new Error('audio nao baixou');
@@ -36,7 +39,7 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
       }
       let candidatos = [];
       try {
-        const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 10s')), 10000));
+        const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 20s')), 20000));
         const s = await Promise.race([yts(q), timeout]);
         candidatos = (s.videos || []).filter(v => v && v.url).slice(0, 3);
       } catch (e) { console.log('⚠️ $play: busca yt-search falhou, usando yt-dlp:', e.message); }
@@ -47,10 +50,10 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
       // Baixa e valida ANTES da capa: resultado quebrado/truncado
       // é descartado e o próximo vídeo da busca entra no lugar.
       let v = null, audio = null;
-      const prazo = Date.now() + 150000; // teto total: nunca mais ~10min
+      const prazo = Date.now() + 420000; // entre candidatos; download andando não é morto por relógio curto
       for (const c of candidatos) {
         if (Date.now() > prazo) break;
-        audio = await baixarAudioInfo(c.url).catch(() => null);
+        audio = await baixarAudioInfo(c.url, aviso.opcoes).catch(() => null);
         if (audio && audio.buf && audio.segundos >= 1) { v = c; break; }
         console.log('⚠️ $play: resultado sem áudio válido, tentando o próximo da busca.');
       }
@@ -69,6 +72,6 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
         seconds: Math.max(1, Math.round(audio.segundos)),
       }, { quoted: msg });
     } catch (e) {
-      await responder(sock, msg.key.remoteJid, msg, vida.erro('baixar o áudio agora. O YouTube pode ter bloqueado. Tenta outra música.\nOu ouve aqui: https://www.youtube.com/results?search_query=') + encodeURIComponent(q));
+      await responder(sock, msg.key.remoteJid, msg, vida.erro(textoErroDownload(aviso ? aviso.motivo() : null) + '\nOu ouve aqui: https://www.youtube.com/results?search_query=') + encodeURIComponent(q));
     }
   } };
