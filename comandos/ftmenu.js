@@ -9,7 +9,7 @@
 const { responder }=require('../utils/header');
 const vida=require('../utils/vida');
 const menuFoto=require('../utils/menuFoto');
-const { baixarMidia, midiaMarcada }=require('../utils/midia');
+const { baixarMidia, midiaMarcada, MSG_VISUALIZACAO_UNICA }=require('../utils/midia');
 module.exports={name:'ftmenu',aliases:['fotomenu','menufoto'],description:'Foto do menu principal (marque a foto, só dono)',
  async run(sock,msg,args){
   const jid=msg.key.remoteJid;
@@ -24,6 +24,7 @@ module.exports={name:'ftmenu',aliases:['fotomenu','menufoto'],description:'Foto 
     return;
   }
   const container=midiaMarcada(msg.message,['imageMessage']);
+  if(container&&container.visualizacaoUnica){ await responder(sock,jid,msg,MSG_VISUALIZACAO_UNICA); return; }
   if(!container){
     await responder(sock,jid,msg,
       `📸 Pra trocar a foto do menu, sem link:\n${vida.SEP}\n`+

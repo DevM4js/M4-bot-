@@ -62,7 +62,12 @@ async function baixar(url, headers, timeout) {
     } else if (r.status !== 402 && r.status !== 429) {
       return null; // erro definitivo da API: proxima tentativa da cascata
     }
-  } catch (e) { /* cai pro fetch nativo abaixo */ }
+  } catch (e) {
+    // v2.18.50: se o axios estourou o tempo, a IA ja gastou o
+    // prazo gerando — repetir a MESMA url no fetch dobrava a
+    // espera. Fetch so entra em erro rapido de rede.
+    if (e && (e.code === 'ECONNABORTED' || /timeout/i.test(e.message || ''))) return null;
+  }
   // Reserva com fetch nativo do Node (sem depender do axios).
   if (typeof fetch !== 'function') return null;
   const controle = new AbortController();
@@ -89,7 +94,7 @@ async function gerar(desc) {
         '?model=flux&width=1024&height=1024&enhance=true&quality=high&seed=' + seed() +
         '&negative_prompt=' + encodeURIComponent(NEGATIVO),
       headers: { Authorization: 'Bearer ' + chave },
-      timeout: 90000,
+      timeout: 60000,
     });
   }
   // API gratuita sem chave (a de sempre, agora realista).
@@ -99,10 +104,9 @@ async function gerar(desc) {
     `?width=${tamanho}&height=${tamanho}&model=flux&enhance=${enhance}&nologo=true&seed=${seed()}` +
     '&negative_prompt=' + encodeURIComponent(NEGATIVO);
   tentativas.push(
-    { url: montar(1024, true, prompt), timeout: 90000 },
-    { url: montar(1024, true, prompt), timeout: 90000 },
-    { url: montar(768, true, prompt), timeout: 60000 },
-    { url: montar(512, false, desc), timeout: 60000 },
+    { url: montar(1024, true, prompt), timeout: 60000 },
+    { url: montar(768, true, prompt), timeout: 45000 },
+    { url: montar(512, false, desc), timeout: 35000 },
   );
 
   for (let i = 0; i < tentativas.length; i++) {
@@ -110,7 +114,7 @@ async function gerar(desc) {
       const buf = await baixar(tentativas[i].url, tentativas[i].headers, tentativas[i].timeout);
       if (buf) return buf;
     } catch (e) { /* tenta a proxima fonte/tamanho */ }
-    if (i < tentativas.length - 1) await new Promise(res => setTimeout(res, 3500));
+    if (i < tentativas.length - 1) await new Promise(res => setTimeout(res, 1200));
   }
   return null;
 }

@@ -29,7 +29,7 @@ function atraso(jid, conteudo) {
     ms = aleatorio(200, 500);
   } else if (conteudo.image || conteudo.video || conteudo.audio ||
              conteudo.sticker || conteudo.document) {
-    ms = aleatorio(500, 1100);
+    ms = aleatorio(180, 450); // midia pronta nao espera a toa (v2.18.50); fila+espacamento global mantem anti-ban
   } else {
     ms = aleatorio(400, 900); // cartão clicável, lista, localização…
   }

@@ -37,27 +37,27 @@ async function gifParaMp4(gifBuf){
 // cair, a brincadeira continua com GIF em vez de so texto).
 const RESERVA_NEKOS={hug:'hug',kiss:'kiss',pat:'pat',slap:'slap',poke:'poke',cuddle:'cuddle',tickle:'tickle',feed:'feed',nom:'feed',bite:'pat',bonk:'slap',kick:'slap',bully:'slap',wave:'pat',smile:'pat',happy:'pat',wink:'pat',dance:'pat',cry:'pat',blush:'pat',smug:'pat',kill:'slap',glomp:'hug',handhold:'cuddle',highfive:'pat',yeet:'slap',cringe:'pat',awoo:'pat'};
 async function buscarUrlsGif(categoria){
-  // Rede movel e lenta e instavel: timeout folgado e 1 retry na
-  // waifu.pics; depois a reserva nekos.life. (Na VM a waifu.pics
-  // pode nao responder por proxy, mas no celular funciona.)
-  // Devolve a lista de URLs candidatas (principal + reserva) pra
-  // quem envia poder tentar a reserva se o GIF principal nao
-  // baixar ou nao converter.
-  const urls=[];
-  for(let tentativa=1; tentativa<=2 && !urls.length; tentativa++){
-    try{
-      const r=await axios.get(apis.get('waifu')+'/sfw/'+categoria,{timeout:12000});
-      if(r.data&&r.data.url) urls.push(r.data.url);
-    }catch(e){ /* tenta de novo, depois reserva */ }
-  }
+  // v2.18.50: antes buscava waifu (ate 2x12s) E nekos (12s)
+  // SEMPRE, mesmo quando a waifu ja tinha respondido — cada
+  // interacao pagava a reserva a toa. Agora: waifu 1 tentativa
+  // de 8s; nekos so entra se a waifu falhar. Quem envia ainda
+  // pode pedir a reserva se o download/conversao quebrar
+  // (buscarReservaGif).
+  try{
+    const r=await axios.get(apis.get('waifu')+'/sfw/'+categoria,{timeout:8000});
+    if(r.data&&r.data.url) return [r.data.url];
+  }catch(e){ /* cai pra reserva */ }
+  const reserva=await buscarReservaGif(categoria);
+  return reserva?[reserva]:[];
+}
+async function buscarReservaGif(categoria){
   const catReserva=RESERVA_NEKOS[categoria];
-  if(catReserva){
-    try{
-      const r=await axios.get('https://nekos.life/api/v2/img/'+catReserva,{timeout:12000});
-      if(r.data&&r.data.url && !urls.includes(r.data.url)) urls.push(r.data.url);
-    }catch(e){ /* sem reserva: quem chamou manda o texto */ }
-  }
-  return urls;
+  if(!catReserva) return null;
+  try{
+    const r=await axios.get('https://nekos.life/api/v2/img/'+catReserva,{timeout:8000});
+    if(r.data&&r.data.url) return r.data.url;
+  }catch(e){ /* sem reserva: quem chamou manda o texto */ }
+  return null;
 }
 async function buscarUrlGif(categoria){
   const urls=await buscarUrlsGif(categoria);
@@ -65,14 +65,14 @@ async function buscarUrlGif(categoria){
 }
 async function enviarGifSfw(sock,msg,categoria,caption,mentions){
   const mencoes=(mentions&&mentions.length)?{mentions}:{};
-  const urls=await buscarUrlsGif(categoria);
+  let urls=await buscarUrlsGif(categoria);
   if(!urls.length) return false;
   for(const url of urls){
     try{
       if(/\.gif(\?|$)/i.test(url)){
         for(let tentativa=1; tentativa<=2; tentativa++){
           try{
-            const g=await axios.get(url,{responseType:'arraybuffer',timeout:30000,maxContentLength:15*1024*1024,maxBodyLength:15*1024*1024});
+            const g=await axios.get(url,{responseType:'arraybuffer',timeout:20000,maxContentLength:15*1024*1024,maxBodyLength:15*1024*1024});
             const mp4=await gifParaMp4(Buffer.from(g.data));
             if(mp4){
               await sock.sendMessage(msg.key.remoteJid,{video:mp4,mimetype:'video/mp4',gifPlayback:true,caption,...mencoes},{quoted:msg});
@@ -88,6 +88,11 @@ async function enviarGifSfw(sock,msg,categoria,caption,mentions){
       await sock.sendMessage(msg.key.remoteJid,{image:{url:url},caption,...mencoes},{quoted:msg});
       return true;
     }catch(e){ /* tenta a proxima fonte */ }
+  }
+  // Principal quebrou no download/conversao: reserva entra so agora.
+  const reserva=await buscarReservaGif(categoria);
+  if(reserva&&!urls.includes(reserva)){
+    try{ await sock.sendMessage(msg.key.remoteJid,{image:{url:reserva},caption,...mencoes},{quoted:msg}); return true; }catch(e){}
   }
   return false;
 }

@@ -9,13 +9,14 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
-const { midiaMarcada, baixarMidia } = require('../utils/midia');
+const { midiaMarcada, baixarMidia, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const { temFfmpeg } = require('../utils/sticker');
 const { probeBuffer } = require('../utils/video');
 module.exports = { name: 'toaudio', aliases: ['videoaudio','extrairaudio','mp3dovideo'], description: 'Video marcado vira audio MP3: responda o video com $toaudio',
  async run(sock, msg) {
   const jid = msg.key.remoteJid;
   const container = midiaMarcada(msg.message, ['videoMessage','audioMessage','documentMessage']);
+  if (container && container.visualizacaoUnica) { await responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA); return; }
   if (!container) { await responder(sock, jid, msg, '🎵 *TOAUDIO*\n━━━━━━━━━━━━━━━\nResponde um *vídeo* com $toaudio que eu extraio o áudio dele em MP3! 🎧'); return; }
   await responder(sock, jid, msg, vida.espera('seu áudio'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4toaudio-'));

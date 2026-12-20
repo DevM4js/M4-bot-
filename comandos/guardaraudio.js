@@ -5,7 +5,7 @@
 // figurinha com $figaudio <nome>.
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
-const { midiaMarcadaInfo, baixarMidia } = require('../utils/midia');
+const { midiaMarcadaInfo, baixarMidia, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const { idDoRemetente } = require('../utils/identidade');
 const banco = require('../utils/audiosSalvos');
 
@@ -26,6 +26,7 @@ module.exports = { name: 'guardaraudio', aliases: ['salvaraudio', 'guardarvoz'],
   const nome = args.join(' ');
   if (!nome) { await responder(sock, jid, msg, PAINEL); return; }
   const info = midiaMarcadaInfo(msg.message, ['audioMessage'], msg);
+  if (info && info.visualizacaoUnica) { await responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA); return; }
   if (!info) {
     await responder(sock, jid, msg, 'Responde o áudio que você quer guardar! 🎙️\nExemplo: responde o áudio com $guardaraudio ' + (banco.normalizarNome(nome) || 'corinthians'));
     return;

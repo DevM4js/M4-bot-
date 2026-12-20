@@ -15,7 +15,7 @@
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const { makeSticker, extrairAudioInfo, criarFigurinhaBuffer, enviarFigurinhaComSom, temFfmpeg, MSG_SEM_FFMPEG, LIMITE_ANIMADA, LIMITE_ESTATICA } = require('../utils/sticker');
-const { baixarMidia, desembrulhar, contextoDaMensagem } = require('../utils/midia');
+const { baixarMidia, desembrulharInfo, contextoDaMensagem, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const bancoAudios = require('../utils/audiosSalvos');
 
 const INSTRUCAO = 'Quer figurinha com som? 🎨🔊\n' + vida.SEP + '\n'
@@ -29,9 +29,11 @@ function contexto(msg) { return contextoDaMensagem(msg.message || {}); }
 module.exports = { name: 'figaudio', aliases: ['s_audio', 'saudio', 'figurinhaaudio', 'figsom'], description: 'Figurinha com som embutido: $figaudio (responde vídeo/GIF, ou foto marcando áudio)',
  async run(sock, msg, args) {
   const jid = msg.key.remoteJid;
-  const m = msg.message || {};
+  const diretaInfo = desembrulharInfo(msg.message || {});
+  const m = diretaInfo.mensagem;
   const ctx = contexto(msg);
-  const citado = desembrulhar(ctx && ctx.quotedMessage);
+  const citadaInfo = desembrulharInfo(ctx && ctx.quotedMessage);
+  const citado = citadaInfo.mensagem;
   // Mídia visual: direta (legenda com o comando) ou citada.
   const visual = m.videoMessage ? { videoMessage: m.videoMessage }
     : m.imageMessage ? { imageMessage: m.imageMessage }
@@ -42,6 +44,13 @@ module.exports = { name: 'figaudio', aliases: ['s_audio', 'saudio', 'figurinhaau
     : null;
   // Áudio marcado à parte (foto com legenda respondendo áudio).
   const audioMarcado = citado.audioMessage ? { audioMessage: citado.audioMessage } : null;
+  // Visualização única (visual ou áudio marcado) não baixa nem converte.
+  const visualDireto = !!(m.videoMessage || m.imageMessage || m.stickerMessage);
+  if ((visual && (visualDireto ? diretaInfo.visualizacaoUnica : citadaInfo.visualizacaoUnica)) ||
+      (audioMarcado && citadaInfo.visualizacaoUnica)) {
+    await responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA);
+    return;
+  }
 
   if (!visual) {
     await responder(sock, jid, msg, INSTRUCAO);

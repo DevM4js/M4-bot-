@@ -43,9 +43,11 @@ module.exports = { name: 'attp', aliases: ['figtextoanimado','textopiscando'], d
     CORES.forEach(([fundo, frente], i) => fs.writeFileSync(path.join(dir, 'f' + i + '.png'), quadro(txt, fundo, frente)));
     let buf = null;
     if (await temFfmpeg()) {
-      const gif = path.join(dir, 'attp.gif');
-      await execFileAsync('ffmpeg', ['-y','-framerate','3','-i',path.join(dir,'f%d.png'),'-loop','0',gif], { timeout: 30000 });
-      buf = fs.readFileSync(gif);
+      // Direto pra WebP animado (v2.18.50): antes gerava GIF e
+      // o makeSticker convertia de novo — duas conversoes.
+      const webp = path.join(dir, 'attp.webp');
+      await execFileAsync('ffmpeg', ['-y','-framerate','3','-i',path.join(dir,'f%d.png'),'-vf','scale=512:512,format=rgba','-c:v','libwebp_anim','-lossless','0','-q:v','80','-compression_level','1','-loop','0',webp], { timeout: 30000 });
+      buf = fs.readFileSync(webp);
     } else buf = fs.readFileSync(path.join(dir, 'f0.png'));
     const ok = await makeSticker(sock, jid, buf, msg);
     if (!ok) throw new Error('sticker');

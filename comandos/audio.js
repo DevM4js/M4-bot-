@@ -49,18 +49,20 @@ function ehMp3(buf) {
     || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0);
 }
 
+// v2.18.50: pedacos em PARALELO (antes um atras do outro,
+// 20s cada) e cache do texto repetido.
+const cacheVoz = new Map();
 async function baixarDaFonte(fonte, partes) {
-  const bufs = [];
-  for (const p of partes) {
+  const bufs = await Promise.all(partes.map(async (p) => {
     const r = await axios.get(fonte.url, {
       params: { ie: 'UTF-8', tl: 'pt-BR', client: fonte.client, q: p },
-      responseType: 'arraybuffer', timeout: 20000,
+      responseType: 'arraybuffer', timeout: 12000,
       headers: { 'User-Agent': UA },
     });
     const buf = Buffer.from(r.data);
     if (!ehMp3(buf)) throw new Error(`resposta não é MP3 (${buf.length} bytes)`);
-    bufs.push(buf);
-  }
+    return buf;
+  }));
   return Buffer.concat(bufs);
 }
 
@@ -78,10 +80,12 @@ module.exports = { name: 'audio', aliases: ['falar', 'tts'], description: 'Voz e
   }
   await responder(sock, jid, msg, vida.espera('seu audio'));
   const partes = quebrar(texto, 200);
-  let mp3 = null, ultimoErro = null;
-  for (const fonte of FONTES) {
+  let mp3 = cacheVoz.get(texto.toLowerCase()) || null, ultimoErro = null;
+  for (const fonte of mp3 ? [] : FONTES) {
     try {
       mp3 = await baixarDaFonte(fonte, partes);
+      if (cacheVoz.size > 30) cacheVoz.clear();
+      cacheVoz.set(texto.toLowerCase(), mp3);
       console.log(`🔊 $audio: voz gerada via ${fonte.nome} (${Math.round(mp3.length / 1024)}KB, ${partes.length} parte(s))`);
       break;
     } catch (e) {

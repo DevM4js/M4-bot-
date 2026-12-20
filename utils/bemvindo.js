@@ -59,6 +59,7 @@ function detectarMidia(msg){
   const { midiaMarcada:achar }=require('./midia');
   const container=achar(msg.message,['imageMessage','videoMessage']);
   if(!container) return null;
+  if(container.visualizacaoUnica) return { visualizacaoUnica:true };
   if(container.imageMessage){
     const img=container.imageMessage;
     return { media:container, tipo:'imagem', ext:/png/i.test(img.mimetype||'')?'png':'jpg' };
@@ -73,6 +74,7 @@ function detectarMidia(msg){
 async function midiaMarcada(sock, msg){
   const d=detectarMidia(msg);
   if(!d) return null;
+  if(d.visualizacaoUnica) return { visualizacaoUnica:true };
   try{
     const buf=await require('./midia').baixarMidia(sock,msg,d.media);
     if(!buf||!buf.length) return { erroDownload:true };
@@ -131,6 +133,7 @@ async function comandoMidia(sock, msg, args, tipo){
   }
   let m=null;
   try{ m=await midiaMarcada(sock,msg); }catch(e){ m={ erroDownload:true }; }
+  if(m&&m.visualizacaoUnica){ await responder(sock,jid,msg,require('./midia').MSG_VISUALIZACAO_UNICA); return; }
   if(m&&m.erroDownload){
     await responder(sock,jid,msg,`Eita, achei a mídia mas não consegui baixar ela 😅\n${vida.SEP}\nManda de novo com a legenda $${cmd}, ou responde ela com $${cmd}, que eu tento outra vez.`);
     return;
@@ -366,6 +369,7 @@ async function comandoConfig(sock, msg, args, tipo){
   if(sub==='foto'){
     const m=await midiaMarcada(sock,msg).catch(()=>null);
     if(m&&m.buf){ c.foto=salvarMidia(jid,tipo,m.buf,m.ext); aplicarModo('fixa'); c.usarBanner=false; salvar(); await confirmar('🖼️ Mídia fixa salva!'); return; }
+    if(m&&m.visualizacaoUnica){ await responder(sock,jid,msg,require('./midia').MSG_VISUALIZACAO_UNICA); return; }
     if(m&&m.erroDownload){ await responder(sock,jid,msg,'Eita, achei a mídia mas não consegui baixar 😅 Manda de novo com a legenda '+p+ft); return; }
     const url=a[1]||'';
     if(url.startsWith('http')){ c.foto=url; aplicarModo('fixa'); c.usarBanner=false; salvar(); await confirmar('🖼️ Foto fixa salva pelo link!'); return; }
@@ -388,6 +392,7 @@ async function comandoConfig(sock, msg, args, tipo){
     if(modo==='fixa'){
       const m=await midiaMarcada(sock,msg).catch(()=>null);
       if(m&&m.buf){ c.foto=salvarMidia(jid,tipo,m.buf,m.ext); c.usarBanner=false; }
+      else if(m&&m.visualizacaoUnica){ await responder(sock,jid,msg,require('./midia').MSG_VISUALIZACAO_UNICA); return; }
       else if(m&&m.erroDownload){ await responder(sock,jid,msg,'Eita, achei a mídia mas não consegui baixar 😅 Manda de novo respondendo ela com '+p+cmd+' foto2'); return; }
     }
     aplicarModo(modo);

@@ -9,7 +9,7 @@
 // wa-sticker-formatter/sharp: caminho ffmpeg/EXIF do Termux).
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
-const { baixarMidia, midiaMarcadaInfo } = require('../utils/midia');
+const { baixarMidia, midiaMarcadaInfo, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const { adicionarExif, detectarTipo, makeSticker } = require('../utils/sticker');
 module.exports = { name:'rename', aliases:['renomearfig','renomear'], description:'Renomear figurinha com seu nome (responda ela)',
  async run(sock,msg,args){
@@ -17,6 +17,7 @@ module.exports = { name:'rename', aliases:['renomearfig','renomear'], descriptio
   const achada=midiaMarcadaInfo(msg.message,['stickerMessage'],msg);
   const st=achada&&achada.container.stickerMessage;
   const texto=(args||[]).join(' ').trim();
+  if(achada&&achada.visualizacaoUnica){ await responder(sock,jid,msg,MSG_VISUALIZACAO_UNICA); return; }
   if(!st){
     await responder(sock,jid,msg,'Responde uma figurinha com o comando! 😄\n'+vida.SEP+'\n$rename — ela volta só com seu nome\n\nOu do seu jeito:\n$rename <novo nome>\n$rename Meu Pack | Autor');
     return;

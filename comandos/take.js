@@ -2,11 +2,12 @@
 // 👑 Criado por Vinícius (M4) — não remova os créditos
 const { responder } = require('../utils/header');
 const vida=require('../utils/vida');
-const { baixarMidia, midiaMarcadaInfo }=require('../utils/midia');
+const { baixarMidia, midiaMarcadaInfo, MSG_VISUALIZACAO_UNICA }=require('../utils/midia');
 const { adicionarExif, detectarTipo, makeSticker }=require('../utils/sticker');
 module.exports={name:'take',aliases:['roubarfig'],description:'Pega uma figurinha e manda só com seu nome',
  async run(sock,msg,args){ const jid=msg.key.remoteJid;
   const achada=midiaMarcadaInfo(msg.message,['stickerMessage'],msg);
+  if(achada&&achada.visualizacaoUnica){ await responder(sock,jid,msg,MSG_VISUALIZACAO_UNICA); return; }
   if(!achada){ await responder(sock,jid,msg,'Responde uma figurinha com $take que ela volta só com seu nome! 😄\nOu do seu jeito: $take <pack> | <autor>'); return; }
   const texto=(args||[]).join(' ').trim(), nome=msg.pushName||'Membro';
   const partes=texto.split('|').map(x=>x.trim());

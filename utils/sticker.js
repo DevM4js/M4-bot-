@@ -283,19 +283,24 @@ async function converterFfmpeg(buf, opcoes = {}) {
   // Nas últimas tentativas reduz e volta pra 512 (mais leve,
   // continua quadrada e cheia).
   const filtroDe = lado => `crop='min(iw,ih)':'min(iw,ih)',scale=${lado}:${lado}${lado !== 512 ? ',scale=512:512' : ''},format=rgba`;
-  const tentativas = animado
-    ? (maxSeg <= 5
-      ? [{ fps: 15, q: 60 }, { fps: 12, q: 50 }, { fps: 10, q: 40 }, { fps: 8, q: 30 }, { fps: 6, q: 22 }, { fps: 5, q: 15 }, { fps: 5, q: 10, lado: 384 }, { fps: 4, q: 8, lado: 320 }]
-      : [{ fps: 12, q: 55 }, { fps: 10, q: 45 }, { fps: 8, q: 35 }, { fps: 6, q: 25 }, { fps: 5, q: 18 }, { fps: 5, q: 12, lado: 384 }, { fps: 4, q: 10, lado: 320 }])
-    : [{ q: 75 }, { q: 60 }, { q: 45 }, { q: 30 }, { q: 18 }, { q: 10 }, { q: 8, lado: 384 }, { q: 5, lado: 320 }];
-
+  // v2.18.50 VELOCIDADE: compression_level 6 do libwebp era o
+  // gargalo (animada de 6s: ~17s aqui na VM, muito mais no
+  // celular) e a escada fazia ate 8 conversoes inteiras.
+  // Nivel 1 converte ~10x mais rapido com qualidade visivel
+  // igual; se passar do limite, a proxima tentativa e
+  // CALCULADA pelo quanto passou (q/fps caem de uma vez),
+  // no maximo 3 conversoes.
+  let tentativaAtual = animado
+    ? (maxSeg <= 5 ? { fps: 14, q: 55 } : { fps: 11, q: 50 })
+    : { q: 78 };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'm4fig-'));
   const entrada = path.join(tmp, 'in.' + (tipo.ext === 'bin' ? 'mp4' : tipo.ext));
   const saida = path.join(tmp, 'out.webp');
   try {
     fs.writeFileSync(entrada, buf);
     let menor = null;
-    for (const t of tentativas) {
+    for (let rodada = 0; rodada < 3; rodada++) {
+      const t = tentativaAtual;
       const args = ['-y'];
       // WebP/GIF animado: sem ignore_loop o ffmpeg de alguns
       // aparelhos lê só o primeiro quadro e a figurinha sai parada.
@@ -308,17 +313,17 @@ async function converterFfmpeg(buf, opcoes = {}) {
         // libwebp_anim nem sempre existe no ffmpeg do Termux; o
         // libwebp comum também grava animação com -loop 0.
         args.push('-c:v', t.encoder || 'libwebp_anim', '-lossless', '0', '-q:v', String(t.q),
-          '-compression_level', '6', '-loop', '0');
+          '-compression_level', '1', '-loop', '0');
       } else {
         args.push('-frames:v', '1', '-c:v', 'libwebp', '-lossless', '0',
-          '-q:v', String(t.q), '-compression_level', '6');
+          '-q:v', String(t.q), '-compression_level', '1');
       }
       args.push(saida);
-      try { await execFileAsync('ffmpeg', args, { timeout: 60000 }); }
+      try { await execFileAsync('ffmpeg', args, { timeout: animado ? 45000 : 20000 }); }
       catch (e) {
         if (animado && !t.encoder) {
           const args2 = args.map(a => a === 'libwebp_anim' ? 'libwebp' : a);
-          try { await execFileAsync('ffmpeg', args2, { timeout: 60000 }); }
+          try { await execFileAsync('ffmpeg', args2, { timeout: 45000 }); }
           catch (e2) { continue; }
         } else continue;
       }
@@ -331,6 +336,14 @@ async function converterFfmpeg(buf, opcoes = {}) {
         // sai figurinha estatica valida. Melhor entregar ela do
         // que falhar (era o $s de video nao convertendo).
         if (animado && validarFigurinha(webp, { animado: false, maxBytes: alvo }).ok) return webp;
+        // Calcula a proxima tentativa pelo excesso: passou o
+        // dobro, q e fps caem forte de uma vez (sem escada).
+        const razao = Math.max(0.15, Math.min(0.95, alvo / Math.max(1, webp.length)));
+        const novoQ = Math.max(8, Math.floor(t.q * Math.pow(razao, 0.65)));
+        tentativaAtual = animado
+          ? { fps: Math.max(5, Math.floor(t.fps * (razao < 0.55 ? 0.7 : 0.9))), q: novoQ,
+              ...(razao < 0.35 ? { lado: 384 } : {}) }
+          : { q: novoQ, ...(razao < 0.3 ? { lado: 384 } : {}) };
         continue;
       }
       return webp;
@@ -445,11 +458,11 @@ async function extrairAudioInfo(buf, segundosMax, formato) {
   const saida = path.join(tmp, opus ? 'out.ogg' : 'out.mp3');
   try {
     fs.writeFileSync(entrada, buf);
-    // Opus: tenta com volume normalizado (loudnorm) e corte do
-    // silêncio inicial; se o ffmpeg do aparelho recusar o filtro,
+    // Opus: corte do silencio inicial (loudnorm saiu na v2.18.50:
+    // era a parte lenta da conversao no celular); se o ffmpeg recusar o filtro,
     // cai pra conversão simples. Valida duração real no fim.
     const tentativas = opus
-      ? [{ b: '48k', af: 'silenceremove=start_periods=1:start_threshold=-50dB,loudnorm=I=-16:TP=-1.5:LRA=11' },
+      ? [{ b: '48k', af: 'silenceremove=start_periods=1:start_threshold=-50dB' },
          { b: '48k', af: null }, { b: '32k', af: null }]
       : [{ b: '128k', af: null }];
     for (const t of tentativas) {

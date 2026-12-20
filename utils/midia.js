@@ -12,26 +12,60 @@
 //  2) downloadContentFromMessage do Baileys (caminho oficial: baixa e
 //     descriptografa usando url/directPath/mediaKey da própria mídia);
 //  3) downloadMediaMessage exportado, com reuploadRequest.
-// Também desembrulha mensagem efêmera/visualização única, senão o
-// comando na legenda e a mídia marcada somem dentro do embrulho.
+// Desembrulha mensagem efêmera pra comando/mídia comum não
+// sumirem dentro do embrulho. Visualização única é exceção:
+// foto/vídeo de visualização única NÃO é baixado nem convertido
+// por nenhum comando (nem virando figurinha) — quem mandou,
+// mandou pra ver uma vez só. O desembrulho aqui serve só pra
+// detectar o tipo (moderação/contador) e ler a legenda; a
+// extração de mídia marca visualizacaoUnica e o baixarMidia
+// recusa antes de qualquer download/cache.
 
 const TIPOS = ['imageMessage', 'videoMessage', 'stickerMessage', 'audioMessage', 'documentMessage'];
 
-function desembrulhar(message) {
+const MSG_VISUALIZACAO_UNICA = '👁️ Foto/vídeo de visualização única não vira figurinha nem é revelado aqui. Manda a mídia normal que eu faço! 😄';
+
+function erroVisualizacaoUnica() {
+  const e = new Error(MSG_VISUALIZACAO_UNICA);
+  e.code = 'VISUALIZACAO_UNICA';
+  e.visualizacaoUnica = true;
+  return e;
+}
+
+// Desembrulha contando se passou por visualização única.
+function desembrulharInfo(message) {
   let m = message;
+  let visualizacaoUnica = false;
   for (let i = 0; i < 6 && m && typeof m === 'object'; i++) {
+    if (m.__visualizacaoUnica) visualizacaoUnica = true;
+    const vu = m.viewOnceMessage?.message ||
+      m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message;
+    if (vu) { visualizacaoUnica = true; m = vu; continue; }
     const embrulho =
       m.ephemeralMessage?.message ||
-      m.viewOnceMessage?.message ||
-      m.viewOnceMessageV2?.message ||
-      m.viewOnceMessageV2Extension?.message ||
       m.documentWithCaptionMessage?.message ||
       m.deviceSentMessage?.message ||
       m.editedMessage?.message?.protocolMessage?.editedMessage;
     if (!embrulho) break;
     m = embrulho;
   }
-  return m || {};
+  m = m || {};
+  // Flag direta na mídia (imageMessage.viewOnce etc.).
+  if (!visualizacaoUnica) {
+    for (const chave of TIPOS) {
+      if (m[chave] && m[chave].viewOnce) { visualizacaoUnica = true; break; }
+    }
+  }
+  return { mensagem: m, visualizacaoUnica };
+}
+
+function desembrulhar(message) {
+  return desembrulharInfo(message).mensagem;
+}
+
+function ehVisualizacaoUnica(message) {
+  return desembrulharInfo(message).visualizacaoUnica;
 }
 
 // Normaliza msg.message no lugar: desembrulha a mensagem e a citada,
@@ -46,15 +80,23 @@ function contextoDaMensagem(message) {
 
 function normalizarMensagem(msg) {
   if (!msg || !msg.message) return msg;
-  msg.message = desembrulhar(msg.message);
+  const direta = desembrulharInfo(msg.message);
+  msg.message = direta.mensagem;
+  // Preserva a marca: sem ela, a mídia de visualização única
+  // desembrulhada pareceria mídia normal pros comandos.
+  if (direta.visualizacaoUnica) msg.message.__visualizacaoUnica = true;
   const ctx = contextoDaMensagem(msg.message);
-  if (ctx && ctx.quotedMessage) ctx.quotedMessage = desembrulhar(ctx.quotedMessage);
+  if (ctx && ctx.quotedMessage) {
+    const citada = desembrulharInfo(ctx.quotedMessage);
+    ctx.quotedMessage = citada.mensagem;
+    if (citada.visualizacaoUnica) ctx.quotedMessage.__visualizacaoUnica = true;
+  }
   return msg;
 }
 
 // Figurinha de verdade: normal, com som ou Lottie, mesmo dentro
-// de mensagem efêmera/visualização única. Usado pelo contador do
-// $rankativo no hook de mensagens.
+// de mensagem efêmera. Usado pelo contador do $rankativo no
+// hook de mensagens (só conta, nunca baixa a mídia).
 function ehFigurinha(message) {
   const m = desembrulhar(message);
   return !!(m.stickerMessage || m.audioStickerMessage || m.lottieStickerMessage);
@@ -76,14 +118,16 @@ function textoDaMensagem(message) {
 // tipos: lista de chaves aceitas, ex. ['imageMessage'].
 function midiaMarcada(message, tipos) {
   const aceitos = tipos && tipos.length ? tipos : TIPOS;
-  const m = desembrulhar(message);
+  const direta = desembrulharInfo(message);
+  const m = direta.mensagem;
   for (const chave of aceitos) {
-    if (m[chave]) return { [chave]: m[chave] };
+    if (m[chave]) return { [chave]: m[chave], visualizacaoUnica: direta.visualizacaoUnica };
   }
   const ctx = contextoDaMensagem(m);
-  const q = desembrulhar(ctx?.quotedMessage);
+  const citada = desembrulharInfo(ctx?.quotedMessage);
+  const q = citada.mensagem;
   for (const chave of aceitos) {
-    if (q[chave]) return { [chave]: q[chave] };
+    if (q[chave]) return { [chave]: q[chave], visualizacaoUnica: citada.visualizacaoUnica };
   }
   return null;
 }
@@ -104,12 +148,14 @@ function bufferValido(buf) {
 // um dos motivos de $take/$s falharem mesmo com a mídia marcada.
 function midiaMarcadaInfo(message, tipos, msg) {
   const aceitos = tipos && tipos.length ? tipos : TIPOS;
-  const m = desembrulhar(message);
+  const direta = desembrulharInfo(message);
+  const m = direta.mensagem;
   for (const chave of aceitos) {
-    if (m[chave]) return { container: { [chave]: m[chave] }, chaveMensagem: msg?.key || null, citada: false };
+    if (m[chave]) return { container: { [chave]: m[chave], visualizacaoUnica: direta.visualizacaoUnica }, chaveMensagem: msg?.key || null, citada: false, visualizacaoUnica: direta.visualizacaoUnica };
   }
   const ctx = contextoDaMensagem(m);
-  const q = desembrulhar(ctx?.quotedMessage);
+  const citadaInfo = desembrulharInfo(ctx?.quotedMessage);
+  const q = citadaInfo.mensagem;
   for (const chave of aceitos) {
     if (q[chave]) {
       const chaveMensagem = ctx?.stanzaId ? {
@@ -119,7 +165,7 @@ function midiaMarcadaInfo(message, tipos, msg) {
         fromMe: !!(ctx.participant && msg?.key?.fromMe &&
           String(ctx.participant).split(':')[0] === String(msg.key.participant || '').split(':')[0]),
       } : (msg?.key || null);
-      return { container: { [chave]: q[chave] }, chaveMensagem, citada: true };
+      return { container: { [chave]: q[chave], visualizacaoUnica: citadaInfo.visualizacaoUnica }, chaveMensagem, citada: true, visualizacaoUnica: citadaInfo.visualizacaoUnica };
     }
   }
   return null;
@@ -145,13 +191,56 @@ function bufferDeMidiaValido(buf, chave) {
   return !(txt.trimStart().startsWith('<') || txt.trimStart().startsWith('{'));
 }
 
+// v2.18.50 VELOCIDADE: cache da midia ja baixada (responder a
+// mesma foto com $s/$take de novo nao baixa outra vez) e prazo
+// por caminho — antes nenhum caminho tinha timeout e um
+// reupload travado segurava o comando por minutos.
+const cacheMidia = new Map(); // chave -> { buf, quando, bytes }
+let cacheBytes = 0;
+const CACHE_MAX_BYTES = 24 * 1024 * 1024;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+function cacheLer(chaveCache) {
+  const e = cacheMidia.get(chaveCache);
+  if (!e) return null;
+  if (Date.now() - e.quando > CACHE_TTL_MS) { cacheMidia.delete(chaveCache); cacheBytes -= e.bytes; return null; }
+  return e.buf;
+}
+function cacheGuardar(chaveCache, buf) {
+  if (!chaveCache || !buf || buf.length > CACHE_MAX_BYTES / 2) return;
+  const velho = cacheMidia.get(chaveCache);
+  if (velho) cacheBytes -= velho.bytes;
+  cacheMidia.set(chaveCache, { buf, quando: Date.now(), bytes: buf.length });
+  cacheBytes += buf.length;
+  while (cacheBytes > CACHE_MAX_BYTES && cacheMidia.size) {
+    const primeira = cacheMidia.keys().next().value;
+    cacheBytes -= cacheMidia.get(primeira).bytes;
+    cacheMidia.delete(primeira);
+  }
+}
+function comPrazo(promessa, ms, rotulo) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promessa).finally(() => clearTimeout(timer)),
+    new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(rotulo + ' demorou demais (' + Math.round(ms / 1000) + 's)')), ms); }),
+  ]);
+}
+
 async function baixarMidia(sock, msg, container, opcoes = {}) {
   if (!container || typeof container !== 'object') throw new Error('sem mídia marcada');
   const chave = TIPOS.find((k) => container[k]);
   if (!chave) throw new Error('tipo de mídia não suportado');
+  // Visualização única nunca baixa: nem direta, nem citada, nem
+  // do cache. Confere a marca do container, a flag na mídia e,
+  // por segurança, a mensagem/citada originais.
+  if (container.visualizacaoUnica || container[chave]?.viewOnce ||
+      (msg && msg.message && (() => {
+        const achada = midiaMarcadaInfo(msg.message, [chave], msg);
+        return !!(achada && achada.visualizacaoUnica &&
+          achada.container[chave] === container[chave]);
+      })())) {
+    throw erroVisualizacaoUnica();
+  }
   const mediaBruta = container[chave] || {};
-  // Normaliza os campos que o Baileys espera: mediaKey pode vir
-  // como Uint8Array/base64 do proto, url/directPath como texto.
   const media = { ...mediaBruta };
   if (media.mediaKey && !Buffer.isBuffer(media.mediaKey)) {
     try {
@@ -163,64 +252,66 @@ async function baixarMidia(sock, msg, container, opcoes = {}) {
   const containerNorm = { [chave]: media };
   const tipo = chave.replace(/Message$/, '');
   let ultimoErro = null;
-  // Chave da mensagem ORIGINAL: quem chamou pode passar; se nao
-  // passou, descobre da midia citada (stanzaId) — usar a chave do
-  // comando no reupload fazia o WhatsApp recusar a midia respondida.
   let chaveMensagem = opcoes.chaveMensagem || null;
   if (!chaveMensagem && msg && msg.message) {
     const achada = midiaMarcadaInfo(msg.message, [chave], msg);
     if (achada && achada.citada) chaveMensagem = achada.chaveMensagem;
   }
   if (!chaveMensagem) chaveMensagem = msg?.key;
+  const chaveCache = chaveMensagem && chaveMensagem.id
+    ? (chaveMensagem.remoteJid || '') + '|' + chaveMensagem.id + '|' + chave : null;
+  const doCache = cacheLer(chaveCache);
+  if (doCache) return doCache;
   const aceita = (buf) => bufferDeMidiaValido(buf, chave) ? Buffer.from(buf) : null;
+  const entrega = (buf) => { cacheGuardar(chaveCache, buf); return buf; };
   const falhou = (onde, e) => {
     ultimoErro = e;
     console.log('⚠️ baixarMidia ' + chave + ' via ' + onde + ' falhou: ' + (e && e.message || e));
   };
   const logger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {} };
 
-  // 1) downloadMediaMessage exportado: caminho completo do Baileys,
-  // com reupload automatico de midia expirada. O ctx PRECISA de
-  // logger: sem ele, o reupload quebrava com "cannot read info"
-  // justo na midia antiga/respondida (bug ao vivo do $s).
-  try {
-    const { downloadMediaMessage } = require('baileys');
-    if (typeof downloadMediaMessage === 'function') {
-      const buf = aceita(await downloadMediaMessage(
-        { key: chaveMensagem, message: containerNorm },
-        'buffer',
-        {},
-        { logger, reuploadRequest: sock && sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined }
-      ));
-      if (buf) return buf;
-      falhou('downloadMediaMessage', new Error('download vazio ou formato inválido'));
-    }
-  } catch (e) { falhou('downloadMediaMessage', e); }
-
-  // 2) downloadContentFromMessage direto (url/directPath + mediaKey).
+  // 1) Direto (url/directPath + mediaKey): caminho rapido da
+  // midia recente, com prazo — travou, cai pro reupload.
   try {
     const { downloadContentFromMessage } = require('baileys');
     if (typeof downloadContentFromMessage === 'function') {
-      const stream = await downloadContentFromMessage(media, tipo);
-      const buf = aceita(await streamParaBuffer(stream));
-      if (buf) return buf;
+      const stream = await comPrazo(downloadContentFromMessage(media, tipo), 25000, 'download direto');
+      const buf = aceita(await comPrazo(streamParaBuffer(stream), 45000, 'download direto'));
+      if (buf) return entrega(buf);
       falhou('downloadContentFromMessage', new Error('download vazio ou formato inválido'));
     }
   } catch (e) { falhou('downloadContentFromMessage', e); }
 
+  // 2) downloadMediaMessage exportado, com reupload automatico
+  // de midia expirada (ctx PRECISA de logger). Prazo maior
+  // porque reupload depende do aparelho de quem mandou.
+  try {
+    const { downloadMediaMessage } = require('baileys');
+    if (typeof downloadMediaMessage === 'function') {
+      const buf = aceita(await comPrazo(downloadMediaMessage(
+        { key: chaveMensagem, message: containerNorm },
+        'buffer',
+        {},
+        { logger, reuploadRequest: sock && sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined }
+      ), 60000, 'reupload'));
+      if (buf) return entrega(buf);
+      falhou('downloadMediaMessage', new Error('download vazio ou formato inválido'));
+    }
+  } catch (e) { falhou('downloadMediaMessage', e); }
+
   // 3) Reupload manual da mensagem ORIGINAL e tenta de novo.
   if (sock && typeof sock.updateMediaMessage === 'function') {
     try {
-      const renovada = await sock.updateMediaMessage({ key: chaveMensagem, message: containerNorm });
+      const renovada = await comPrazo(sock.updateMediaMessage({ key: chaveMensagem, message: containerNorm }), 30000, 'reupload manual');
       const containerNovo = midiaMarcada(renovada?.message || renovada, [chave]) || containerNorm;
       const mediaNova = { ...containerNovo[chave] };
       if (mediaNova.mediaKey && !Buffer.isBuffer(mediaNova.mediaKey)) {
         try { mediaNova.mediaKey = Buffer.from(mediaNova.mediaKey); } catch (e) {}
       }
       const { downloadContentFromMessage } = require('baileys');
-      const stream = await downloadContentFromMessage(mediaNova, tipo);
-      const buf = aceita(await streamParaBuffer(stream));
-      if (buf) return buf;
+      const stream = await comPrazo(downloadContentFromMessage(mediaNova, tipo), 25000, 'download pos-reupload');
+      const buf = aceita(await comPrazo(streamParaBuffer(stream), 45000, 'download pos-reupload'));
+      if (buf) return entrega(buf);
       falhou('reupload', new Error('download vazio ou formato inválido'));
     } catch (e) { falhou('reupload', e); }
   }
@@ -228,12 +319,12 @@ async function baixarMidia(sock, msg, container, opcoes = {}) {
   // 4) Metodo no socket (mocks/versoes futuras).
   if (sock && typeof sock.downloadMediaMessage === 'function') {
     try {
-      const buf = aceita(await sock.downloadMediaMessage({ key: chaveMensagem, message: containerNorm }));
-      if (buf) return buf;
+      const buf = aceita(await comPrazo(sock.downloadMediaMessage({ key: chaveMensagem, message: containerNorm }), 30000, 'download do socket'));
+      if (buf) return entrega(buf);
       falhou('sock.downloadMediaMessage', new Error('download vazio ou formato inválido'));
     } catch (e) { falhou('sock.downloadMediaMessage', e); }
   }
   throw ultimoErro || new Error('não consegui baixar a mídia');
 }
 
-module.exports = { desembrulhar, normalizarMensagem, ehFigurinha, textoDaMensagem, midiaMarcada, midiaMarcadaInfo, contextoDaMensagem, baixarMidia };
+module.exports = { desembrulhar, desembrulharInfo, ehVisualizacaoUnica, MSG_VISUALIZACAO_UNICA, erroVisualizacaoUnica, normalizarMensagem, ehFigurinha, textoDaMensagem, midiaMarcada, midiaMarcadaInfo, contextoDaMensagem, baixarMidia };

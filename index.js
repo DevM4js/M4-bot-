@@ -21,6 +21,9 @@ let qrcode=null; try{ qrcode=require('qrcode-terminal'); }catch(e){ console.log(
 const pino=require('pino');
 const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion,makeCacheableSignalKeyStore}=require('baileys');
 const config=require('./config');
+// v2.18.50: prazo padrao pra TODA chamada de API sem timeout
+// proprio — fonte morta nao segura comando pra sempre.
+try{ require('axios').defaults.timeout=15000; }catch(e){}
 const {aplicarNomeEmConteudo}=require('./utils/header');
 const {comRitmo}=require('./utils/ritmo');
 const terminal=require('./utils/terminal');

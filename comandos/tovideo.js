@@ -9,13 +9,14 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
-const { midiaMarcada, baixarMidia } = require('../utils/midia');
+const { midiaMarcada, baixarMidia, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const { temFfmpeg, detectarTipo } = require('../utils/sticker');
 const { normalizarVideoWhatsappInfo } = require('../utils/video');
 module.exports = { name: 'tovideo', aliases: ['figvideo','stickervideo','figurinhavideo'], description: 'Figurinha marcada vira video: responda a figurinha com $tovideo',
  async run(sock, msg) {
   const jid = msg.key.remoteJid;
   const container = midiaMarcada(msg.message, ['stickerMessage','imageMessage']);
+  if (container && container.visualizacaoUnica) { await responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA); return; }
   if (!container) { await responder(sock, jid, msg, '🎬 *TOVIDEO*\n━━━━━━━━━━━━━━━\nResponde uma *figurinha* com $tovideo que eu transformo ela em vídeo! 🍿'); return; }
   await responder(sock, jid, msg, vida.espera('seu vídeo'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4tovideo-'));

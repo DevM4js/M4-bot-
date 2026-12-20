@@ -9,7 +9,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
-const { midiaMarcada, baixarMidia } = require('../utils/midia');
+const { midiaMarcada, baixarMidia, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 const { temFfmpeg } = require('../utils/sticker');
 function fonte() {
   const candidatas = [
@@ -29,6 +29,7 @@ module.exports = { name: 'memegen', aliases: ['gerarmeme','criarmeme','memefoto'
   const jid = msg.key.remoteJid;
   const texto = args.join(' ').trim();
   const container = midiaMarcada(msg.message, ['imageMessage','stickerMessage']);
+  if (container && container.visualizacaoUnica) { await responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA); return; }
   if (!container || !texto) { await responder(sock, jid, msg, '😂 *MEMEGEN*\n━━━━━━━━━━━━━━━\nResponde uma *foto* com:\n$memegen texto de cima | texto de baixo\n\nEx: $memegen QUANDO O BOT | FUNCIONA DE PRIMEIRA'); return; }
   const partes = texto.split('|').map((s) => s.trim());
   const cima = partes[0] || '';

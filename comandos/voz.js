@@ -7,7 +7,7 @@
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const { VOZES, acharVoz, aplicarVoz, ttsMp3 } = require('../utils/vozes');
-const { midiaMarcadaInfo, baixarMidia } = require('../utils/midia');
+const { midiaMarcadaInfo, baixarMidia, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 
 function painel(p) {
   const linhas = Object.entries(VOZES)
@@ -33,6 +33,7 @@ module.exports = { name: 'voz', aliases: ['vozes', 'efeitoaudio'], description: 
   const marcada = midiaMarcadaInfo(msg.message, ['audioMessage'], msg);
 
   let entrada = null;
+  if (marcada && marcada.visualizacaoUnica) { return responder(sock, jid, msg, MSG_VISUALIZACAO_UNICA); }
   if (marcada) {
     const info = marcada.container.audioMessage || {};
     if (info.seconds && info.seconds > 120) {

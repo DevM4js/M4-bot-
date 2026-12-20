@@ -5,11 +5,12 @@
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const { makeSticker } = require('../utils/sticker');
-const { baixarMidia, midiaMarcadaInfo } = require('../utils/midia');
+const { baixarMidia, midiaMarcadaInfo, MSG_VISUALIZACAO_UNICA } = require('../utils/midia');
 module.exports = { name:'s', aliases:['fig','figurinha','sticker'], description:'Foto/video/GIF vira figurinha (video ate 10s, bio: quem gerou + M4 BOT)',
  async run(sock,msg){
   const jid=msg.key.remoteJid;
   const achada=midiaMarcadaInfo(msg.message,['imageMessage','videoMessage','stickerMessage','documentMessage'],msg);
+  if(achada&&achada.visualizacaoUnica){ await responder(sock,jid,msg,MSG_VISUALIZACAO_UNICA); return; }
   if(!achada){
     await responder(sock,jid,msg,'Manda uma foto, vídeo ou GIF pra eu transformar! 😄\n'+vida.SEP+'\nResponde a mídia com $s, ou manda ela com a legenda $s\nVídeo vira figurinha animada de até 10 segundos 🎬');
     return;

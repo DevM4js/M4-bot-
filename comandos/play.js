@@ -5,6 +5,9 @@ const vida = require('../utils/vida');
 const yts = require('yt-search');
 const { baixarAudioInfo, infoMidia, buscarYoutube, fmtDuracao, urlValida } = require('../utils/youtube');
 const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
+// v2.18.50: cache da busca (mesma musica pedida de novo nao
+// espera a busca outra vez; o audio em si ja tinha cache).
+const cacheBusca = new Map();
 function fmtViews(n) { try { return Number(n).toLocaleString('pt-BR'); } catch (e) { return String(n || 0); } }
 module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], description: 'Baixa audio do YouTube (yt-dlp)',
   async run(sock, msg, args) {
@@ -37,11 +40,17 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
         }, { quoted: msg });
         return;
       }
-      let candidatos = [];
+      let candidatos = cacheBusca.get(q.toLowerCase()) || [];
       try {
-        const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 20s')), 20000));
-        const s = await Promise.race([yts(q), timeout]);
-        candidatos = (s.videos || []).filter(v => v && v.url).slice(0, 3);
+        if (!candidatos.length) {
+          const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 12s')), 12000));
+          const s = await Promise.race([yts(q), timeout]);
+          candidatos = (s.videos || []).filter(v => v && v.url).slice(0, 3);
+          if (candidatos.length) {
+            if (cacheBusca.size > 50) cacheBusca.clear();
+            cacheBusca.set(q.toLowerCase(), candidatos);
+          }
+        }
       } catch (e) { console.log('⚠️ $play: busca yt-search falhou, usando yt-dlp:', e.message); }
       if (!candidatos.length) candidatos = await buscarYoutube(q, 3);
       // Live e vídeo gigante não servem de música: pula antes de baixar.
