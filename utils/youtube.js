@@ -33,17 +33,39 @@ function urlValida(url) {
   return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com\/(watch\?[^#]*v=|shorts\/|live\/|embed\/|clip\/|v\/)|youtu\.be\/)[\w-]{4,}/i.test(url.trim());
 }
 
+// Instagram (v2.19.1): com o User-Agent mobile que o bot forçava,
+// o Instagram devolve "empty media response" e pede login/cookies
+// mesmo em reel público (medido aqui: com UA mobile falhou, sem
+// ele — UA desktop padrão do yt-dlp — o mesmo reel baixou em
+// segundos). Então link do Instagram roda SEM --user-agent.
+function ehInstagram(url) {
+  return /^https?:\/\/([^/]+\.)?instagram\.com\//i.test(String(url || '').trim());
+}
+// Link copiado do app vem com ?igsh=... e às vezes com o usuário
+// na frente (/nasa/reel/<código>/). Canonicaliza pra
+// /reel|p|tv/<código>/, que é o formato que o yt-dlp entende.
+function normalizarUrlInstagram(url) {
+  const m = String(url || '').trim()
+    .match(/^https?:\/\/([^/]+\.)?instagram\.com\/(?:[^/?#]+\/)?(reel|reels|p|tv)\/([\w-]+)/i);
+  if (!m) return String(url || '').trim();
+  const tipo = m[2].toLowerCase() === 'reels' ? 'reel' : m[2].toLowerCase();
+  return `https://www.instagram.com/${tipo}/${m[3]}/`;
+}
+
 // Motivo da falha em linguagem simples (a mensagem pro usuário
 // mora em utils/downloadAviso.js; aqui só o código do motivo).
 function classificarErro(texto) {
   const t = String(texto || '').toLowerCase();
   if (/larger than max-filesize|file is larger|too large|filesize/.test(t)) return 'grande';
-  if (/private|login required|sign in|age.?restrict|members.only|not available in your country|geo/.test(t)) return 'privado';
-  if (/unavailable|not found|404|removed|deleted|unsupported url|no video formats|invalid url|does not exist/.test(t)) return 'link';
-  if (/timed out|timeout|connection reset|network|temporary failure|econnreset|etimedout|unable to download|http error 5\d\d|429/.test(t)) return 'rede';
+  // Post só de foto/carrossel de fotos: não é link morto, é que
+  // não tem vídeo pra baixar (foto o Instagram não entrega sem login).
+  if (/no video in this post|no video formats|there is no video/.test(t)) return 'foto';
+  if (/private|login required|sign in|logged-in|empty media response|cookies|age.?restrict|members.only|not available in your country|geo/.test(t)) return 'privado';
+  if (/unavailable|not found|404|removed|deleted|unsupported url|invalid url|does not exist/.test(t)) return 'link';
+  if (/timed out|timeout|connection reset|network|temporary failure|econnreset|etimedout|unable to download|http error 5\d\d|429|rate.?limit/.test(t)) return 'rede';
   return 'fonte';
 }
-const PRIORIDADE = { link: 5, privado: 5, grande: 4, formato: 3, lento: 2, travou: 2, rede: 1, fonte: 0 };
+const PRIORIDADE = { link: 5, privado: 5, foto: 5, grande: 4, formato: 3, lento: 2, travou: 2, rede: 1, fonte: 0 };
 function piorMotivo(a, b) {
   if (!a) return b || 'fonte';
   if (!b) return a;
@@ -97,7 +119,10 @@ function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
       '--socket-timeout', '15', '--retries', '3', '--fragment-retries', '3',
       '--concurrent-fragments', '4', '--continue',
       '--max-filesize', String(limite),
-      '--merge-output-format', 'mp4', '--user-agent', UA,
+      '--merge-output-format', 'mp4',
+      // opcoes.userAgent === null: sem --user-agent (Instagram,
+      // ver ehInstagram). Nos outros sites o UA mobile continua.
+      ...(opcoes.userAgent === null ? [] : ['--user-agent', opcoes.userAgent || UA]),
       ...(extras || []), '-f', formato, '-o', saida, '--', url];
     let proc;
     try { proc = spawn('yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] }); }
@@ -168,13 +193,18 @@ function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
     proc.on('close', (codigo) => {
       if (encerrado) return;
       try {
-        if (codigo !== 0) {
+        // Arquivo baixado manda mais que o código de saída:
+        // carrossel do Instagram mistura foto (erro "no video
+        // formats") com vídeo baixado, e o yt-dlp sai != 0 mesmo
+        // tendo entregue o vídeo. Descartar isso era perder o
+        // download pronto. Quem valida é o ffprobe depois.
+        const achado = maiorArquivoMidia(dir);
+        if (codigo !== 0 && (!achado || !achado.tamanho)) {
           const linha = stderr.split('\n').map(l => l.trim()).filter(Boolean)
             .find(l => /ERROR/i.test(l));
           if (linha) console.log('⚠️ yt-dlp:', linha.slice(0, 200));
           return terminar({ erro: classificarErro(stderr) });
         }
-        const achado = maiorArquivoMidia(dir);
         if (!achado || !achado.tamanho) return terminar({ erro: 'fonte' });
         if (achado.tamanho > limite) return terminar({ erro: 'grande' });
         const buf = fs.readFileSync(achado.caminho);
@@ -349,7 +379,7 @@ async function cascata(tentativas, opcoes, validar) {
       continue;
     }
     motivo = piorMotivo(motivo, (r && r.erro) || 'fonte');
-    if (motivo === 'link' || motivo === 'privado') break;
+    if (motivo === 'link' || motivo === 'privado' || motivo === 'foto') break;
   }
   avisarErro(opcoes, motivo);
   return null;
@@ -406,9 +436,11 @@ async function baixarVideo(url, opcoes) {
 function infoMidia(url) {
   return new Promise((resolve) => {
     if (!url || !/^https?:\/\//i.test(String(url).trim())) return resolve(null);
+    const alvo = ehInstagram(url) ? normalizarUrlInstagram(url) : String(url).trim();
     try {
       execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--socket-timeout', '8',
-        '--skip-download', '-J', '--user-agent', UA, '--', String(url).trim()],
+        '--skip-download', '-J',
+        ...(ehInstagram(url) ? [] : ['--user-agent', UA]), '--', alvo],
         { timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
           try {
             if (err || !stdout) return resolve(null);
@@ -466,16 +498,24 @@ function fmtDuracao(seg) {
 // X, SoundCloud...). modo: 'audio' | 'video' | '' (o que tiver).
 async function baixarGenerico(url, opcoes = {}) {
   if (!url || !/^https?:\/\//i.test(String(url).trim())) { avisarErro(opcoes, 'link'); return null; }
-  const alvo = String(url).trim();
+  const instagram = ehInstagram(url);
+  const alvo = instagram ? normalizarUrlInstagram(url) : String(url).trim();
   const modo = opcoes.modo || '';
   const bomVideo = 'bv*[vcodec^=avc1][width<=1280][height<=1280]+ba[ext=m4a]/bv*[width<=1280][height<=1280]+ba/b[width<=1280][height<=1280]/b';
   const formatos = modo === 'audio'
     ? ['ba[ext=m4a]/ba/bestaudio/b', 'bestaudio/best']
     : [bomVideo, 'b[ext=mp4]/bv*+ba/b'];
   const limite = modo === 'audio' ? LIMITE_AUDIO : LIMITE_VIDEO;
-  const relogios = { ...opcoes, tetoMs: modo === 'audio' ? TETO_AUDIO_MS : TETO_VIDEO_MS };
+  // Instagram: sem UA mobile (ele dispara a parede de login) e
+  // --ignore-errors pra carrossel foto+vídeo entregar o vídeo.
+  const relogios = {
+    ...opcoes,
+    tetoMs: modo === 'audio' ? TETO_AUDIO_MS : TETO_VIDEO_MS,
+    ...(instagram ? { userAgent: null } : {}),
+  };
+  const extras = instagram ? ['--ignore-errors'] : null;
   return cascata(
-    formatos.map((formato) => () => rodarYtDlp(alvo, formato, limite, null, relogios)),
+    formatos.map((formato) => () => rodarYtDlp(alvo, formato, limite, extras, relogios)),
     opcoes,
     async (r) => {
       const audio = ['mp3','m4a','opus','ogg','wav','aac','flac'].includes(r.ext);
@@ -495,4 +535,4 @@ async function baixarGenerico(url, opcoes = {}) {
       return null;
     });
 }
-module.exports = { baixarAudio, baixarAudioInfo, baixarVideo, baixarVideoInfo, baixarGenerico, infoMidia, buscarYoutube, fmtDuracao, urlValida, classificarErro };
+module.exports = { baixarAudio, baixarAudioInfo, baixarVideo, baixarVideoInfo, baixarGenerico, infoMidia, buscarYoutube, fmtDuracao, urlValida, classificarErro, ehInstagram, normalizarUrlInstagram };

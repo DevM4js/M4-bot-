@@ -12,7 +12,9 @@ function textoErroDownload(motivo) {
     case 'link':
       return 'Esse link não abriu 😅 Confere se copiou o link inteiro e se o vídeo ainda existe, ou manda outro link.';
     case 'privado':
-      return 'Esse conteúdo é privado ou pede login 😅 Só baixa link público — tenta outro link.';
+      return 'Esse conteúdo é privado ou o site pediu login pra abrir 😅 Só baixa link público — confere se o perfil/post é público ou tenta outro link.';
+    case 'foto':
+      return 'Esse post é só foto (ou carrossel de fotos) 📸 Foto o Instagram não entrega pra baixar sem login — manda o link de um reel/vídeo público que eu baixo na hora.';
     case 'grande':
       return 'Esse arquivo é grande demais pro WhatsApp 😅 Tenta um vídeo mais curto ou outro link.';
     case 'travou':

@@ -66,9 +66,11 @@ async function baixar(sock, msg, args, rotulo, opcoes = {}) {
   ]));
   const aviso = acompanharDownload(sock, msg);
   // Dados do link em paralelo com o download (legenda bonita).
+  // opcoes.semInfo: não bate no site duas vezes ao mesmo tempo
+  // (Instagram derruba/segura quando recebe duas aberturas juntas).
   const [r, info] = await Promise.all([
     baixarGenerico(url, { ...opcoes, ...aviso.opcoes }).catch(() => null),
-    infoMidia(url).catch(() => null),
+    opcoes.semInfo ? Promise.resolve(null) : infoMidia(url).catch(() => null),
   ]);
   aviso.encerrar();
   if (!r) {
