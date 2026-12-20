@@ -46,6 +46,7 @@ ${p}bloqueargrupo
 ${p}desbloqueargrupo
 ${p}ban
 ${p}promover
+${p}seradm
 ${p}rebaixar
 ${p}antilink
 

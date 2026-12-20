@@ -413,6 +413,26 @@ function rotuloFoto(c,tipo){
   if(c.modoFoto==='fixa') return (c.usarBanner||!c.foto)?`foto2 🖼️ banner padrão modelo ${c.banner||1}`:'foto2 🖼️ foto fixa marcada do grupo';
   return ROTULO_MODO[c.modoFoto]||ROTULO_MODO.pessoa;
 }
+// $bemvindo todos on/off (e $saida todos on/off), só o dono de
+// verdade: liga/desliga em TODOS os grupos onde o bot está, sem
+// apagar texto/foto/modo de cada grupo. Devolve quantos grupos
+// foram afetados. Grupo conhecido na config entra mesmo se a
+// lista do WhatsApp falhar.
+async function aplicarTodos(sock, tipo, ligar){
+  const jids=new Set(Object.keys(load()).filter(j=>String(j).endsWith('@g.us')));
+  try{
+    const todos=await sock.groupFetchAllParticipating();
+    for(const j of Object.keys(todos||{})) if(String(j).endsWith('@g.us')) jids.add(j);
+  }catch(e){ /* sem a lista, valem os grupos já conhecidos */ }
+  let mudaram=0, jaEstavam=0;
+  for(const j of jids){
+    const cfg=get(j);
+    if(cfg[tipo].on===ligar) jaEstavam++;
+    else { cfg[tipo].on=ligar; mudaram++; }
+    set(j,cfg);
+  }
+  return { total:jids.size, mudaram, jaEstavam };
+}
 async function comandoConfig(sock, msg, args, tipo){
   const { responder }=require('./header');
   const p=require('../config').prefix||'$';
@@ -420,6 +440,32 @@ async function comandoConfig(sock, msg, args, tipo){
   const titulo=tipo==='bemvindo'?'👋 BEM-VINDO':'🚪 SAÍDA';
   const quem=tipo==='bemvindo'?'entrar':'sair';
   const jid=msg.key.remoteJid;
+  const aTodos=(args||[]).map(x=>String(x));
+  // Todos os grupos de uma vez: só o dono de verdade (dois números
+  // do .env ou o próprio número do bot), no grupo ou no PV.
+  if(semAcento(aTodos[0])==='todos'||semAcento(aTodos[0])==='todas'){
+    const grupoUtil=require('./grupo');
+    const donoDeVerdade=!!(msg.key&&msg.key.fromMe)||grupoUtil.ehDonoEnv(sock,msg);
+    if(!donoDeVerdade){
+      await responder(sock,jid,msg,`👑 Ligar/desligar ${tipo==='bemvindo'?'o bem-vindo':'a saída'} em todos os grupos é só o dono do bot.`);
+      return;
+    }
+    const v=semAcento(aTodos[1]);
+    if(v!=='on'&&v!=='off'&&v!=='ligar'&&v!=='desligar'){
+      await responder(sock,jid,msg,`Use ${p}${cmd} todos on (liga em todos os grupos) ou ${p}${cmd} todos off (desliga em todos) 👑`);
+      return;
+    }
+    const ligar=v==='on'||v==='ligar';
+    const r=await aplicarTodos(sock,tipo,ligar);
+    await responder(sock,jid,msg,
+      `╭━━━『 ${titulo} — TODOS OS GRUPOS 』━━━╮\n`+
+      `┃ ${ligar?'✅ Ligado':'❌ Desligado'} em todos os grupos!\n`+
+      `┃ Grupos afetados: ${r.total} (${r.mudaram} mudaram, ${r.jaEstavam} já estavam assim)\n`+
+      `╰━━━━━━━━━━━━━━╯\n\n`+
+      `📌 Texto e foto de cada grupo continuam como estavam.\n`+
+      `📌 Num grupo só: ${p}${cmd} on/off (ADM do grupo)`);
+    return;
+  }
   if(!jid.endsWith('@g.us')){ await responder(sock,jid,msg,'Use dentro de um grupo.'); return; }
   if(!await require('./grupo').podeAdmin(sock,msg)){
     await responder(sock,jid,msg,`🔒 Opa! ${tipo==='bemvindo'?'O bem-vindo':'A saída'} quem configura é ADM do grupo (ou o dono do bot). Pede pra um ADM aí! 🛡️`);
@@ -435,7 +481,8 @@ async function comandoConfig(sock, msg, args, tipo){
     `╰━━━━━━━━━━━━━━╯\n\n`+
     `⚙️ *Como configurar (ADM):*\n\n`+
     `${p}${cmd} on — liga\n`+
-    `${p}${cmd} off — desliga\n\n`+
+    `${p}${cmd} off — desliga\n`+
+    `${p}${cmd} todos on/off — dono: todos os grupos de uma vez\n\n`+
     `${p}${cmd} foto1 — cartão com foto de quem ${quem}\n`+
     `${p}${cmd} foto2 1/2/3 — fundo do cartão\n`+
     `${p}${cmd} foto2 — foto fixa marcada (${p}${ft})\n`+
@@ -545,4 +592,4 @@ async function comandoConfig(sock, msg, args, tipo){
   }
   await responder(sock,jid,msg,painel());
 }
-module.exports={load,save,get,set,format,isAdmin,detectarMidia,midiaMarcada,fotoMarcada,salvarFoto,salvarMidia,removerMidia,comandoMidia,enviar,comandoConfig,bannerPath,BANNERS,dadosDoGrupo,contarMembros,acharParticipante,idsDeParticipante,jidDeParticipante,logAmigavel};
+module.exports={load,save,get,set,format,isAdmin,detectarMidia,midiaMarcada,fotoMarcada,salvarFoto,salvarMidia,removerMidia,comandoMidia,enviar,comandoConfig,aplicarTodos,bannerPath,BANNERS,dadosDoGrupo,contarMembros,acharParticipante,idsDeParticipante,jidDeParticipante,logAmigavel};

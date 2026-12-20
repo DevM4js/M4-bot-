@@ -202,6 +202,15 @@ async function start(){
     const _relayMessage=sock.relayMessage.bind(sock);
     sock.relayMessage=async(jid,content,opts)=>comRitmo(sock,jid,content,async()=>{ try{ aplicarNomeEmConteudo(content); }catch(e){} const r=await _relayMessage(jid,content,opts); const id=opts&&opts.messageId; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; });
   }
+  // $x9: registro do que acontece no grupo (entrou/saiu/removido,
+  // virou/perdeu ADM e quem promoveu, fechou/abriu, nome/foto/
+  // descricao). So evento de grupo, nunca conteudo de mensagem.
+  sock.ev.on('group-participants.update', async (u)=>{
+    try{ await require('./utils/x9').registrarParticipantes(sock,u); }catch(e){}
+  });
+  sock.ev.on('groups.update', async (updates)=>{
+    try{ await require('./utils/x9').registrarGrupos(sock,updates); }catch(e){}
+  });
   // Bem-vindo e saida automaticos, com foto e texto editavel pelo ADM
   // v2.18.51: cada pessoa num try proprio (uma falha nao cancela as
   // outras), participante string ou objeto, sem buscar metadata
@@ -302,6 +311,10 @@ async function start(){
   // O codigo de pareamento e pedido dentro do `connection.update` acima,
   // quando o evento `qr` chegar (socket ja conectado). Nao pedir aqui.
   sock.ev.on('messages.upsert',async(payload)=>{
+    // $x9 aprende o nome de quem fala (so nome) e registra mudanca
+    // de nome/foto/descricao/fechar/abrir vinda como stub. Sem
+    // travar o tratamento da mensagem.
+    try{ const x9=require('./utils/x9'); x9.aprenderDoPayload(payload); x9.registrarStubs(sock,payload).catch(()=>{}); }catch(e){}
     try{ await tratarMensagem(payload); }
     catch(e){
       // Rede de seguranca: erro em qualquer ponto do tratamento
