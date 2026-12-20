@@ -9,4 +9,4 @@ module.exports={name:'adv',aliases:['advertir'],description:'Da uma advertencia 
   const m=(msg.message?.extendedTextMessage?.contextInfo?.mentionedJid||[]); if(!m.length){ await responder(sock,jid,msg,'Use: $adv @pessoa <motivo>'); return; }
   const motivo=args.slice(1).join(' ')||'Sem motivo';
   const all=db.read('advertencias.json',{}); const key=jid+':'+m[0]; const list=all[key]||[]; list.push({motivo:motivo,data:new Date().toLocaleDateString('pt-BR')}); all[key]=list; db.write('advertencias.json',all);
-  await responder(sock,jid,msg,`⚠️ *Advertencia ${list.length}/3*\n\n@${m[0].split('@')[0]} recebeu uma advertencia.\nMotivo: ${motivo}\n\nCom 3 advertencias, fala com um ADM.`,); } };
+  await sock.sendMessage(jid,{text:`⚠️ *Advertencia ${list.length}/3*\n\n@${m[0].split('@')[0]} recebeu uma advertencia.\nMotivo: ${motivo}\n\nCom 3 advertencias, fala com um ADM.`,mentions:[m[0]]},{quoted:msg}); } };

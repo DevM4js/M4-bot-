@@ -10,7 +10,7 @@ module.exports={name:'primeiraletra',aliases:[],description:'Fale uma palavra da
     await responder(sock,jid,msg,'✅ *VALEU!* "'+args.join(' ')+'" começa com *'+a.letra+'*! +10 pontos 🏆\n━━━━━━━━━━━━━━━\nPlacar do grupo: *'+pontos[jid]+' pontos*\n👉 Manda *$primeiraletra* pra próxima rodada!');}
    else await responder(sock,jid,msg,'❌ Tem que começar com *'+a.letra+'* e ter 3+ letras! Categoria: *'+a.cat+'*\n✍️ *$primeiraletra <palavra>*');
    return;}
-  const letra='ABCDEFGHIJLMNOPRSTUV'[Math.floor(Math.random()*21)];
+  const LETRAS='ABCDEFGHIJLMNOPRSTUV'; const letra=LETRAS[Math.floor(Math.random()*LETRAS.length)];
   const cat=cats[Math.floor(Math.random()*cats.length)];ativo[jid]={letra,cat};
   await responder(sock,jid,msg,'🔤 *PRIMEIRA LETRA*\n━━━━━━━━━━━━━━━\n\n🔠 Letra: *'+letra+'*\n🗂️ Categoria: *'+cat+'*\n\n✍️ Quem responder primeiro ganha 10 pontos:\n*$primeiraletra <palavra>*');
  }};

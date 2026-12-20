@@ -16,10 +16,10 @@ module.exports={name:"segurodesemprego",aliases:["seguro"],description:"Estima p
  else { parcelas=0; regra='menos de 6 meses: ainda não tem direito na 1ª solicitação'; }
  let valor='';
  if(!isNaN(salario)&&salario>0&&parcelas>0){
-  let v; if(salario<=2138.76) v=salario*0.8;
-  else if(salario<=3564.96) v=1711.01+(salario-2138.76)*0.5;
-  else v=2424.11;
-  v=Math.max(v,1518);
+  let v; if(salario<=2222.17) v=salario*0.8;
+  else if(salario<=3703.99) v=1777.74+(salario-2222.17)*0.5;
+  else v=2518.65;
+  v=Math.max(v,1621);
   valor=`\n💰 Parcela estimada: *${brl(v)}*\n🏆 Total (${parcelas} parcelas): *${brl(v*parcelas)}*`; }
- await responder(sock,jid,msg,`🛟 *SEGURO-DESEMPREGO*\n━━━━━━━━━━━━━━━\n🗓️ Meses trabalhados: ${fmt(meses,0)}\n📋 ${regra}\n🎫 Parcelas: *${parcelas}*${valor}\n\n📌 *Regras principais:*\n• Só demissão sem justa causa (ou rescisão indireta)\n• Pedir entre 7 e 120 dias após a demissão\n• Não pode ter outra renda formal nem CNPJ ativo faturando\n• 2ª solicitação pede 9 meses; da 3ª em diante, 6 meses\n\n💡 Pede pelo app Carteira de Trabalho Digital. Valores de referência 2025.`);
+ await responder(sock,jid,msg,`🛟 *SEGURO-DESEMPREGO*\n━━━━━━━━━━━━━━━\n🗓️ Meses trabalhados: ${fmt(meses,0)}\n📋 ${regra}\n🎫 Parcelas: *${parcelas}*${valor}\n\n📌 *Regras principais:*\n• Só demissão sem justa causa (ou rescisão indireta)\n• Pedir entre 7 e 120 dias após a demissão\n• Não pode ter outra renda formal nem CNPJ ativo faturando\n• 2ª solicitação pede 9 meses; da 3ª em diante, 6 meses\n\n💡 Pede pelo app Carteira de Trabalho Digital. Valores de referência 2026 (tabela MTE).`);
  } };

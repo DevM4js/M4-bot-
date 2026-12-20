@@ -8,4 +8,4 @@ module.exports={name:'denuncias',aliases:['verdenuncias'],description:'Lista as 
   if(!await require('../utils/grupo').podeAdmin(sock,msg)){ await responder(sock,jid,msg,'So admin pode usar.'); return; }
   const all=db.read('denuncias.json',{}); const list=all[jid]||[];
   if(!list.length){ await responder(sock,jid,msg,'🚨 Nenhuma denuncia nesse grupo.'); return; }
-  await responder(sock,jid,msg,'🚨 *Denuncias do grupo:*\n\n'+list.map((d,i)=>`${i+1}. @${d.quem.split('@')[0]} — ${d.motivo} (por ${d.por}, ${d.data})`).join('\n')); } };
+  await sock.sendMessage(jid,{text:'🚨 *Denuncias do grupo:*\n\n'+list.map((d,i)=>`${i+1}. @${d.quem.split('@')[0]} — ${d.motivo} (por ${d.por}, ${d.data})`).join('\n'),mentions:list.map(d=>d.quem)},{quoted:msg}); } };

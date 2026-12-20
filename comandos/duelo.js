@@ -16,8 +16,8 @@ module.exports={name:'duelo',aliases:['duel'],description:'Duelo valendo 50 moed
   const chance=eu.classe==='guerreiro'?0.65:0.5;
   if(Math.random()<chance){
     outro.moedas-=50; r.creditar(eu,50); r.save(id,eu); r.save(idOutro,outro); r.addXP(id,15);
-    await responder(sock,jid,msg,`⚔️ *DUELO!*\n\nVoce venceu @${m[0].split('@')[0]} e ganhou *50 moedas*! +15 XP\n💰 Seu saldo: ${eu.moedas} moedas.`);
+    await sock.sendMessage(jid,{text:`⚔️ *DUELO!*\n\nVoce venceu @${m[0].split('@')[0]} e ganhou *50 moedas*! +15 XP\n💰 Seu saldo: ${eu.moedas} moedas.`,mentions:[m[0]]},{quoted:msg});
   } else {
     eu.moedas-=50; r.creditar(outro,50); r.save(id,eu); r.save(idOutro,outro);
-    await responder(sock,jid,msg,`⚔️ *DUELO!*\n\nVoce perdeu para @${m[0].split('@')[0]} e perdeu *50 moedas*.\n💰 Seu saldo: ${eu.moedas} moedas.`);
+    await sock.sendMessage(jid,{text:`⚔️ *DUELO!*\n\nVoce perdeu para @${m[0].split('@')[0]} e perdeu *50 moedas*.\n💰 Seu saldo: ${eu.moedas} moedas.`,mentions:[m[0]]},{quoted:msg});
   } } };

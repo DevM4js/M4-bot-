@@ -12,4 +12,4 @@ module.exports={name:'presente',aliases:['gift','presentear'],description:'Prese
   if(eu.moedas<q){ await responder(sock,jid,msg,`Voce so tem ${eu.moedas} moedas. Trabalhe com $trabalhar para ganhar mais.`); return; }
   const {id:idOutro,u:outro}=rpg.contaDeIds(await prem.idsDaPessoa(sock,jid,m[0])); if(!outro){ await responder(sock,jid,msg,'Essa pessoa ainda nao tem conta. Ela precisa criar com $criarconta.'); return; }
   const res=rpg.creditar(outro,q); eu.moedas-=res.creditado; eu.karma=(eu.karma||0)+2; rpg.save(id,eu); rpg.save(idOutro,outro);
-  await responder(sock,jid,msg,`🎁 *PRESENTE!*\n\nVoce deu *${res.creditado} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`); } };
+  await sock.sendMessage(jid,{text:`🎁 *PRESENTE!*\n\nVoce deu *${res.creditado} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`,mentions:[m[0]]},{quoted:msg}); } };

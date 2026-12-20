@@ -6,7 +6,7 @@ function brl(n) { return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigi
 module.exports = { name: 'mei', aliases: ['dasmei','das','microempreendedor'], description: 'Valor do DAS do MEI: $mei comercio',
  async run(sock, msg, args) {
   const tipo = String(args[0] || '').toLowerCase();
-  const inss = 75.90; // 5% do salario minimo 2025 (R$ 1.518)
+  const inss = 81.05; // 5% do salario minimo 2026 (R$ 1.621)
   const valores = {
     comercio: { rotulo: 'Comércio/indústria (INSS + ICMS)', total: inss + 1 },
     servico: { rotulo: 'Serviços (INSS + ISS)', total: inss + 5 },
@@ -14,8 +14,8 @@ module.exports = { name: 'mei', aliases: ['dasmei','das','microempreendedor'], d
   };
   const escolhido = valores[tipo];
   if (escolhido) {
-    await responder(sock, msg.key.remoteJid, msg, `🧾 *DAS DO MEI*\n━━━━━━━━━━━━━━━\n📌 ${escolhido.rotulo}\n💰 *${brl(escolhido.total)} por mês*\n🗓️ Vence todo dia 20.\n━━━━━━━━━━━━━━━\nReferência 2025. Paga no Portal do Empreendedor ou app MEI.`);
+    await responder(sock, msg.key.remoteJid, msg, `🧾 *DAS DO MEI*\n━━━━━━━━━━━━━━━\n📌 ${escolhido.rotulo}\n💰 *${brl(escolhido.total)} por mês*\n🗓️ Vence todo dia 20.\n━━━━━━━━━━━━━━━\nReferência 2026. Paga no Portal do Empreendedor ou app MEI.`);
     return;
   }
-  await responder(sock, msg.key.remoteJid, msg, `🧾 *DAS DO MEI (2025)*\n━━━━━━━━━━━━━━━\n🛒 Comércio/indústria: *${brl(valores.comercio.total)}/mês*\n🛠️ Serviços: *${brl(valores.servico.total)}/mês*\n🔀 Comércio + serviços: *${brl(valores.ambos.total)}/mês*\n🗓️ Vence todo dia 20.\n━━━━━━━━━━━━━━━\nLimite de faturamento do MEI: R$ 81 mil/ano. Declaração anual (DASN) até 31 de maio.`);
+  await responder(sock, msg.key.remoteJid, msg, `🧾 *DAS DO MEI (2026)*\n━━━━━━━━━━━━━━━\n🛒 Comércio/indústria: *${brl(valores.comercio.total)}/mês*\n🛠️ Serviços: *${brl(valores.servico.total)}/mês*\n🔀 Comércio + serviços: *${brl(valores.ambos.total)}/mês*\n🗓️ Vence todo dia 20.\n━━━━━━━━━━━━━━━\nLimite de faturamento do MEI: R$ 81 mil/ano. Declaração anual (DASN) até 31 de maio.`);
  } };

@@ -19,5 +19,5 @@ module.exports = { name: 'rep', aliases: ['reputacao'], description: 'Da + ou - 
   votos[chaveVoto] = hoje; all.__votos = votos;
   const key = m[0]; all[key] = (all[key] || 0) + (sinal === '+' ? 1 : -1);
   db.write('reputacao.json', all);
-  await responder(sock, jid, msg, `⭐ Reputacao de @${m[0].split('@')[0]}: *${all[key]}* pontos ${sinal === '+' ? '👍' : '👎'}\n\nVeja o ranking com $toprep`);
+  await sock.sendMessage(jid,{text:`⭐ Reputacao de @${m[0].split('@')[0]}: *${all[key]}* pontos ${sinal === '+' ? '👍' : '👎'}\n\nVeja o ranking com $toprep`,mentions:[m[0]]},{quoted:msg});
  } };

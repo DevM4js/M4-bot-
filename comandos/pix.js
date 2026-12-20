@@ -14,4 +14,4 @@ module.exports={name:'pix',aliases:['transferir'],description:'Transfere moedas 
   if(q>eu.moedas){ await responder(sock,jid,msg,`Voce so tem ${eu.moedas} moedas.`); return; }
   const {id:idOutro,u:outro}=r.contaDeIds(await prem.idsDaPessoa(sock,jid,m[0])); if(!outro){ await responder(sock,jid,msg,'Essa pessoa ainda nao tem conta. Ela precisa criar com $criarconta.'); return; }
   const res=r.creditar(outro,q); eu.moedas-=res.creditado; eu.karma=(eu.karma||0)+2; r.save(id,eu); r.save(idOutro,outro);
-  await responder(sock,jid,msg,`💸 *PIX!*\n\nVoce enviou *${res.creditado} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`); } };
+  await sock.sendMessage(jid,{text:`💸 *PIX!*\n\nVoce enviou *${res.creditado} moedas* para @${m[0].split('@')[0]}!\nSeu saldo: ${eu.moedas} moedas.`,mentions:[m[0]]},{quoted:msg}); } };
