@@ -203,30 +203,43 @@ async function start(){
     sock.relayMessage=async(jid,content,opts)=>comRitmo(sock,jid,content,async()=>{ try{ aplicarNomeEmConteudo(content); }catch(e){} const r=await _relayMessage(jid,content,opts); const id=opts&&opts.messageId; if(id){ selfSentIds.add(id); if(selfSentIds.size>200) selfSentIds.delete(selfSentIds.values().next().value); } return r; });
   }
   // Bem-vindo e saida automaticos, com foto e texto editavel pelo ADM
+  // v2.18.51: cada pessoa num try proprio (uma falha nao cancela as
+  // outras), participante string ou objeto, sem buscar metadata
+  // duas vezes, e erro no Termux em PT-BR sem stack repetido.
   sock.ev.on('group-participants.update', async (u)=>{
     try{
+      if(!u||!u.id||!Array.isArray(u.participants)) return;
+      if(u.action!=='add'&&u.action!=='remove') return;
       const wb=require('./utils/bemvindo');
-      const cfg=wb.get(u.id);
-      const meta=await sock.groupMetadata(u.id).catch(()=>null);
-      const grupo=meta?.subject||'o grupo';
       for(const part of u.participants){
-        if(u.action==='add'){ try{ require('./utils/atividade').registrarEntrada(u.id, require('./utils/identidade').normalizarJid(part)||part); }catch(e){} await wb.enviar(sock, u.id, 'bemvindo', part, grupo, 'add'); }
-        if(u.action==='add'){
-          try{
-            const atividade=require('./utils/atividade');
-            if(atividade.antifakeLigado(u.id)){
-              let temFoto=true;
-              try{ await sock.profilePictureUrl(part,'image'); }catch(e){ temFoto=false; }
-              if(!temFoto){
-                await sock.sendMessage(u.id,{text:`🛡️ @${String(part).split('@')[0]}, perfil sem foto não pode ficar aqui. Coloca uma foto e volta! 📸`,mentions:[part]});
-                try{ await sock.groupParticipantsUpdate(u.id,[part],'remove'); }catch(e){}
+        try{
+          const partJid=wb.jidDeParticipante(part)||part;
+          if(u.action==='add'){
+            try{ require('./utils/atividade').registrarEntrada(u.id, require('./utils/identidade').normalizarJid(partJid)||partJid); }catch(e){}
+            await wb.enviar(sock, u.id, 'bemvindo', part, 'o grupo', 'add', u.participants);
+            try{
+              const atividade=require('./utils/atividade');
+              if(atividade.antifakeLigado(u.id)){
+                let temFoto=true;
+                try{ await sock.profilePictureUrl(partJid,'image'); }catch(e){ temFoto=false; }
+                if(!temFoto){
+                  await sock.sendMessage(u.id,{text:`🛡️ @${String(partJid).split('@')[0]}, perfil sem foto não pode ficar aqui. Coloca uma foto e volta! 📸`,mentions:[partJid]});
+                  try{ await sock.groupParticipantsUpdate(u.id,[partJid],'remove'); }catch(e){}
+                }
               }
-            }
-          }catch(e){}
+            }catch(e){}
+          } else {
+            await wb.enviar(sock, u.id, 'saida', part, 'o grupo', 'remove', u.participants);
+          }
+        }catch(e){
+          try{ require('./utils/bemvindo').logAmigavel('handler-'+u.action+'-'+(e&&e.message),
+            `⚠️ ${u.action==='add'?'Bem-vindo':'Saída'} de um membro falhou (${e&&e.message?e.message:e}). O bot segue normal.`); }catch(e2){}
         }
-        if(u.action==='remove') await wb.enviar(sock, u.id, 'saida', part, grupo, 'remove');
       }
-    }catch(e){ console.log('Erro bem-vindo/saida:', e.message); }
+    }catch(e){
+      try{ require('./utils/bemvindo').logAmigavel('handler-geral-'+(e&&e.message),
+        `⚠️ Erro no bem-vindo/saída (${e&&e.message?e.message:e}). O bot segue normal.`); }catch(e2){}
+    }
   });
   let forbidden403Attempts=0;
   // O codigo de pareamento so pode ser pedido quando o WhatsApp responder

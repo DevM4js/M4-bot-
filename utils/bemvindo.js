@@ -34,6 +34,9 @@ function get(jid){
       if(c.modoFoto==='fixa'&&!c.foto) c.modoFoto='pessoa';
     }
     if(c.usarBanner===undefined) c.usarBanner=!c.foto;
+    if(typeof c.text!=='string') c.text='';
+    if(typeof c.foto!=='string') c.foto='';
+    c.on=c.on!==false;
     // Padrao antigo (nunca customizado) vira o novo formato em caixa.
     const antigos={
       bemvindo:['╭┄ ⚡ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ☠️ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥','👋 Bem-vindo(a), @nome! Seja bem-vindo(a) ao grupo @grupo 🎉\nLeia as regras e se divirta!','╭┄ 🌸 『 *BEM-VINDO(A)* 』\n┊ Olá, @nome! Seja muito\n┊ bem-vindo(a) ao @grupo!\n╰┄┄┄┄ ❀ ┄┄┄┄╯\n\nPara enturmar com a galera, mande\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nDivirta-se e respeite as regras! ✨'],
@@ -152,52 +155,127 @@ async function comandoMidia(sock, msg, args, tipo){
   const nomeMidia=m.tipo==='imagem'?'Foto':(m.tipo==='gif'?'GIF':'Vídeo');
   await responder(sock,jid,msg,`✅ ${nomeMidia} ${doRotulo} salva! 🎉\nAgora quem ${tipo==='bemvindo'?'entrar':'sair'} recebe ela com a mensagem. Testa com $${tipo} teste 👀`);
 }
+// ── Identidade e contagem de membros (v2.18.51) ──
+// O evento pode trazer a pessoa como string (JID) ou objeto
+// ({id,lid,phoneNumber}), e a lista de participantes mistura
+// telefone, LID e sufixo de aparelho (:12). O casamento antigo era
+// texto exato: quando o formato do evento nao batia com o da
+// lista, o ajuste +1/-1 dobrava (entrada contava 1 a mais, saida
+// nao descontava) — era a "quantidade errada" no cartao. E a
+// deduplicacao antiga usava chaves diferentes pra mesma pessoa
+// (telefone puro x JID completo), contando dobrado.
+// Agora: IDs normalizados, telefone comparado na chave canonica
+// (com/sem 55, com/sem nono digito), LID exato, e a contagem junta
+// entradas ligadas por qualquer ID em comum (union-find).
+function idsDeParticipante(pt){
+  const ident=require('./identidade');
+  const bruto=typeof pt==='string'?[pt]:[pt&&pt.id,pt&&pt.lid,pt&&pt.phoneNumber,pt&&pt.participantAlt];
+  const ids=new Set();
+  for(const b of bruto){
+    const n=ident.normalizarJid(typeof b==='string'?b:'');
+    if(n) ids.add(n);
+    else if(b&&/^\d{10,15}$/.test(String(b))) ids.add(String(b)+'@s.whatsapp.net');
+  }
+  return [...ids];
+}
+function jidDeParticipante(pt){
+  const ids=idsDeParticipante(pt);
+  return ids.find(i=>i.endsWith('@s.whatsapp.net'))||ids[0]||null;
+}
+function chavesDeIds(ids){
+  const ident=require('./identidade');
+  return ids.map(id=>{
+    const digitos=id.split('@')[0];
+    return id.endsWith('@lid')?'lid:'+digitos:'tel:'+ident.chaveNumero(digitos);
+  });
+}
+function contarMembros(parts){
+  // Union-find: duas entradas sao a mesma pessoa se dividem
+  // qualquer chave (telefone canonico ou LID).
+  const pai=parts.map((_,i)=>i);
+  const achar=x=>{ while(pai[x]!==x){ pai[x]=pai[pai[x]]; x=pai[x]; } return x; };
+  const donoDaChave=new Map();
+  parts.forEach((pt,i)=>{
+    for(const chave of chavesDeIds(idsDeParticipante(pt))){
+      if(donoDaChave.has(chave)){ const a=achar(i),b=achar(donoDaChave.get(chave)); if(a!==b) pai[a]=b; }
+      else donoDaChave.set(chave,i);
+    }
+  });
+  return new Set(parts.map((_,i)=>achar(i))).size;
+}
+function acharParticipante(parts, alvo){
+  const ident=require('./identidade');
+  const idsAlvo=idsDeParticipante(alvo);
+  if(!idsAlvo.length) return null;
+  return parts.find(pt=>ident.mesmoUsuario(idsAlvo,idsDeParticipante(pt)))||null;
+}
+// Log de erro amigavel e sem repeticao: a mesma causa so aparece
+// 1x a cada 10 min no Termux, em PT-BR, sem stack feio.
+const logRecente=new Map();
+function logAmigavel(chave, mensagem){
+  const agora=Date.now();
+  if(agora-(logRecente.get(chave)||0)<10*60*1000) return;
+  logRecente.set(chave,agora);
+  console.log(mensagem);
+}
 // Nome da pessoa + quantia de membros reais do grupo, pro cartao.
-// Metadata sempre fresco no momento do evento (nada de cache): se
-// falhar ou vier sem participantes, tenta de novo 1x apos uma
-// pequena espera; se ainda falhar, membros fica null e o cartao
-// sai SEM a linha de membros, em vez de numero velho/errado.
-// evento 'add'/'remove': o metadata pode chegar um instante antes
-// de refletir a entrada/saida, entao confere se a pessoa ja esta
-// (ou ainda esta) na lista e ajusta a contagem pra valer o DEPOIS
-// do evento. Sem evento ($bemvindo teste) vale a contagem atual.
-// Participante pode vir como telefone ou LID: casa por qualquer ID
-// e a contagem deduplica pela mesma pessoa.
-async function dadosDoGrupo(sock, jid, partJid, grupoFallback, evento){
+// Metadata fresco no evento; se ele ainda nao refletir a
+// entrada/saida (pessoa ausente no add / presente no remove),
+// espera um instante e busca de novo — a segunda leitura manda.
+// Se mesmo assim nao refletir, ajusta pela diferenca do evento
+// (todas as pessoas que entraram/sairam juntas, sem dobrar).
+// Sem metadata confiavel, membros=null e o cartao sai SEM o
+// numero, nunca com numero errado.
+async function dadosDoGrupo(sock, jid, partJid, grupoFallback, evento, participantesEvento){
   let grupo=grupoFallback||'o grupo', membros=null, nome='';
-  let meta=null;
-  for(let tentativa=0; tentativa<2; tentativa++){
-    try{ meta=await sock.groupMetadata(jid); }catch(e){ meta=null; }
-    if(meta&&(meta.participants||[]).length) break;
-    meta=null;
-    if(tentativa===0) await new Promise(r=>setTimeout(r,800));
+  const acao=typeof evento==='string'?evento:null;
+  const doEvento=(Array.isArray(participantesEvento)&&participantesEvento.length)
+    ? participantesEvento : (partJid?[partJid]:[]);
+  const buscarMeta=async()=>{
+    try{
+      const meta=await sock.groupMetadata(jid);
+      return meta&&(meta.participants||[]).length?meta:null;
+    }catch(e){ return null; }
+  };
+  const refleteEvento=(meta)=>{
+    if(!acao) return true;
+    const parts=meta.participants||[];
+    const presentes=doEvento.filter(pt=>acharParticipante(parts,pt)).length;
+    return acao==='add'?presentes===doEvento.length:presentes===0;
+  };
+  let meta=await buscarMeta();
+  if(!meta){ await new Promise(r=>setTimeout(r,800)); meta=await buscarMeta(); }
+  else if(!refleteEvento(meta)){
+    await new Promise(r=>setTimeout(r,800));
+    const meta2=await buscarMeta();
+    if(meta2) meta=meta2;
   }
   if(meta){
     if(meta.subject) grupo=meta.subject;
     const parts=meta.participants||[];
-    const alvo=String(partJid||'');
-    const idsDe=pt=>[pt.id,pt.lid,pt.phoneNumber].filter(Boolean).map(String);
-    const achou=parts.find(pt=>idsDe(pt).includes(alvo));
+    const achou=acharParticipante(parts,partJid);
     if(achou) nome=achou.notify||achou.name||'';
-    const unicos=new Set(parts.map(pt=>{
-      const tel=String(pt.phoneNumber||'').split('@')[0].replace(/\D/g,'');
-      return tel||String(pt.id||'');
-    }));
-    membros=unicos.size;
-    if(evento==='add'&&!achou) membros+=1;
-    if(evento==='remove'&&achou) membros-=1;
-    if(membros<1) membros=null;
+    // Lista truncada (size maior que a lista) = contagem nao
+    // confiavel: omite o numero em vez de chutar.
+    const truncada=Number(meta.size)>parts.length;
+    if(!truncada){
+      membros=contarMembros(parts);
+      if(acao==='add') membros+=doEvento.filter(pt=>!acharParticipante(parts,pt)).length;
+      if(acao==='remove') membros-=doEvento.filter(pt=>acharParticipante(parts,pt)).length;
+      if(membros<1) membros=null;
+    }
   }
   if(!nome){
-    const numero=String(partJid||'').split('@')[0];
-    nome=/^\d{10,13}$/.test(numero)?'+'+numero:'Novo membro';
+    const jidPessoa=jidDeParticipante(partJid)||'';
+    const numero=jidPessoa.split('@')[0];
+    nome=/^\d{10,13}$/.test(numero)&&jidPessoa.endsWith('@s.whatsapp.net')?'+'+numero:'Novo membro';
   }
   return { grupo, membros, nome };
 }
 async function baixarFotoPerfil(sock, partJid){
   try{
     const { obterFoto }=require('./fotoPerfil');
-    const f=await obterFoto(sock,[partJid]);
+    const f=await obterFoto(sock,idsDeParticipante(partJid));
     if(f.padrao) return null; // sem foto: silhueta no cartao
     if(Buffer.isBuffer(f.image)) return f.image;
     const url=f.image&&f.image.url;
@@ -210,65 +288,113 @@ async function baixarFotoPerfil(sock, partJid){
 }
 // Manda bem-vindo/saida numa mensagem so: imagem com o texto de
 // legenda e a pessoa marcada DENTRO do texto.
-// foto1/pessoa = cartao gerado na hora (foto da pessoa em circulo,
-// nome, grupo e membros sobre a arte escolhida); foto2/fixa =
-// midia marcada ($ftbv/$ftback) ou banner; foto3/texto = so texto.
-// Se o cartao falhar, cai pro banner fixo: nunca fica sem mensagem.
-async function enviar(sock, jid, tipo, partJid, grupo, evento){
-  const cfg=get(jid); const c=cfg[tipo==='bemvindo'?'bemvindo':'saida'];
-  if(!c.on) return;
-  const numero=String(partJid||'').split('@')[0];
-  const dados=await dadosDoGrupo(sock,jid,partJid,grupo,evento);
-  let txt=format(c.text, '@'+numero, dados.grupo);
-  // A marcacao vai dentro do texto mesmo: se o ADM nao escreveu
-  // @nome, a pessoa entra marcada no comeco da legenda.
-  if(!txt.includes('@'+numero)) txt='@'+numero+'\n'+txt;
-  const foto=c.foto||'';
-  const modo=c.modoFoto||'pessoa';
-  if(modo==='texto'){
-    await sock.sendMessage(jid,{text:txt,mentions:[partJid]}); return;
-  }
-  if(modo==='pessoa'){
-    try{
-      const fotoBuf=await baixarFotoPerfil(sock,partJid);
-      const cartao=await require('./cartao').gerarCartao({
-        tipo, fundo:c.banner||1, nome:dados.nome, grupo:dados.grupo,
-        membros:dados.membros, fotoBuf,
-        botNome:(()=>{ try{ return require('../config').botName||'M4 BOT'; }catch(e){ return 'M4 BOT'; } })(),
-      });
-      await sock.sendMessage(jid,{image:cartao,caption:txt,mentions:[partJid]});
-      return;
-    }catch(e){
-      console.log('Cartao de '+tipo+' falhou, usando banner:', e.message);
+// foto1/pessoa = cartao gerado na hora; foto2/fixa = midia
+// marcada ($ftbv/$ftback) ou banner; foto3/texto = so texto.
+// v2.18.51 rede de seguranca: QUALQUER falha (cartao, banner,
+// foto fixa, link morto, envio da imagem) cai pra proxima opcao
+// e, no pior caso, pro texto bonito com mencao. Nunca silencia,
+// nunca derruba o handler, e o Termux mostra a causa em PT-BR
+// uma vez so (sem stack repetido a cada entrada/saida).
+async function enviar(sock, jid, tipo, partJid, grupo, evento, participantesEvento){
+  const rotulo=tipo==='bemvindo'?'bem-vindo':'saída';
+  let txt=null, mencao=null;
+  try{
+    const cfg=get(jid); const c=cfg[tipo==='bemvindo'?'bemvindo':'saida'];
+    if(!c.on) return;
+    mencao=jidDeParticipante(partJid);
+    const numero=(mencao||'').split('@')[0];
+    const dados=await dadosDoGrupo(sock,jid,partJid,grupo,evento,participantesEvento);
+    txt=format(c.text||'', numero?'@'+numero:'', dados.grupo);
+    if(numero&&!txt.includes('@'+numero)) txt='@'+numero+'\n'+txt;
+    if(!txt.trim()) txt=tipo==='bemvindo'?'👋 Bem-vindo(a) ao grupo! 🎉':'👋 Até logo! Valeu pela passagem! ⚡';
+    const mentions=mencao?[mencao]:[];
+    const mandarTexto=()=>sock.sendMessage(jid,{text:txt,mentions});
+    const foto=c.foto||'';
+    const modo=c.modoFoto||'pessoa';
+    if(modo==='texto'){ await mandarTexto(); return; }
+    if(modo==='pessoa'){
+      try{
+        const fotoBuf=await baixarFotoPerfil(sock,partJid);
+        const cartao=await require('./cartao').gerarCartao({
+          tipo, fundo:c.banner||1, nome:dados.nome, grupo:dados.grupo,
+          membros:dados.membros, fotoBuf,
+          botNome:(()=>{ try{ return require('../config').botName||'M4 BOT'; }catch(e){ return 'M4 BOT'; } })(),
+        });
+        try{ await sock.sendMessage(jid,{image:cartao,caption:txt,mentions}); return; }
+        catch(eEnvio){
+          logAmigavel('cartao-envio-'+tipo+'-'+eEnvio.message,
+            `⚠️ Cartão de ${rotulo} gerou mas o WhatsApp recusou a imagem (${eEnvio.message}). Mandei o banner/texto no lugar — o bot segue normal.`);
+          eEnvio._logado=true; throw eEnvio;
+        }
+      }catch(e){
+        if(!e._logado)
+          logAmigavel('cartao-'+tipo+'-'+(e.codigo||e.message),
+            `⚠️ Cartão de ${rotulo} não gerou (${e.message}). Mandei o banner/texto no lugar — o bot segue normal.`);
+        const bp=bannerPath(tipo,c.banner);
+        try{
+          if(fs.existsSync(bp)&&fs.statSync(bp).size>0){
+            await sock.sendMessage(jid,{image:fs.readFileSync(bp),caption:txt,mentions});
+            return;
+          }
+        }catch(e2){ /* cai pro texto abaixo */ }
+        await mandarTexto(); return;
+      }
+    }
+    if(modo==='fixa'&&(c.usarBanner||!foto)){
       const bp=bannerPath(tipo,c.banner);
-      if(fs.existsSync(bp)){ await sock.sendMessage(jid,{image:fs.readFileSync(bp),caption:txt,mentions:[partJid]}); return; }
+      try{
+        if(fs.existsSync(bp)&&fs.statSync(bp).size>0){
+          await sock.sendMessage(jid,{image:fs.readFileSync(bp),caption:txt,mentions});
+          return;
+        }
+      }catch(e){
+        logAmigavel('banner-'+tipo,`⚠️ Banner de ${rotulo} não enviou (${e.message}). Mandei só o texto — o bot segue normal.`);
+      }
+      await mandarTexto(); return;
+    }
+    if(foto.startsWith('local:')){
+      const caminho=path.join(__dirname,'..', foto.slice(6));
+      if(fs.existsSync(caminho)){
+        try{
+          const buf=fs.readFileSync(caminho);
+          const ext=path.extname(caminho).slice(1).toLowerCase();
+          if(ext==='gif'){
+            let mp4=null;
+            try{ mp4=await require('./gif').gifParaMp4(buf); }catch(e){ mp4=null; }
+            if(mp4){ await sock.sendMessage(jid,{video:mp4,mimetype:'video/mp4',gifPlayback:true,caption:txt,mentions}); return; }
+            await mandarTexto(); return;
+          }
+          if(['mp4','mov','webm'].includes(ext)){
+            await sock.sendMessage(jid,{video:buf,mimetype:'video/mp4',gifPlayback:true,caption:txt,mentions}); return;
+          }
+          await sock.sendMessage(jid,{image:buf,caption:txt,mentions}); return;
+        }catch(e){
+          logAmigavel('midiafixa-'+tipo,`⚠️ Mídia fixa de ${rotulo} não enviou (${e.message}). Mandei só o texto — o bot segue normal.`);
+          await mandarTexto(); return;
+        }
+      }
+      logAmigavel('midiafixa-sumiu-'+tipo,`⚠️ A mídia fixa de ${rotulo} sumiu do aparelho. Mandei só o texto — marca de novo com $${tipo==='bemvindo'?'ftbv':'ftback'} se quiser.`);
+      await mandarTexto(); return;
+    }
+    if(foto.startsWith('http')){
+      try{ await sock.sendMessage(jid,{image:{url:foto},caption:txt,mentions}); return; }
+      catch(e){
+        logAmigavel('fotolink-'+tipo,`⚠️ Foto de ${rotulo} pelo link não enviou (${e.message}). Mandei só o texto — o bot segue normal.`);
+        await mandarTexto(); return;
+      }
+    }
+    await mandarTexto();
+  }catch(e){
+    // Ultima rede: tenta o texto puro; se nem isso for, loga a
+    // causa em PT-BR uma vez e segue (nunca derruba o bot).
+    logAmigavel('enviar-'+tipo+'-'+(e&&e.message),
+      `⚠️ ${rotulo==='bem-vindo'?'Bem-vindo':'Saída'} falhou (${e&&e.message?e.message:e}). Tentando mandar só o texto.`);
+    try{
+      if(txt) await sock.sendMessage(jid,{text:txt,mentions:mencao?[mencao]:[]});
+    }catch(e2){
+      logAmigavel('enviar-texto-'+tipo,`⚠️ Nem o texto de ${rotulo} foi (${e2&&e2.message?e2.message:e2}). Confere a conexão do bot.`);
     }
   }
-  if(modo==='fixa'&&(c.usarBanner||!foto)){
-    const bp=bannerPath(tipo,c.banner);
-    if(fs.existsSync(bp)){ await sock.sendMessage(jid,{image:fs.readFileSync(bp),caption:txt,mentions:[partJid]}); return; }
-  }
-  if(foto.startsWith('local:')){
-    const p=path.join(__dirname,'..', foto.slice(6));
-    if(fs.existsSync(p)){
-      const buf=fs.readFileSync(p);
-      const ext=path.extname(p).slice(1).toLowerCase();
-      if(ext==='gif'){
-        let mp4=null;
-        try{ mp4=await require('./gif').gifParaMp4(buf); }catch(e){ mp4=null; }
-        if(mp4){ await sock.sendMessage(jid,{video:mp4,mimetype:'video/mp4',gifPlayback:true,caption:txt,mentions:[partJid]}); return; }
-        await sock.sendMessage(jid,{text:txt,mentions:[partJid]}); return;
-      }
-      if(['mp4','mov','webm'].includes(ext)){
-        await sock.sendMessage(jid,{video:buf,mimetype:'video/mp4',gifPlayback:true,caption:txt,mentions:[partJid]}); return;
-      }
-      await sock.sendMessage(jid,{image:buf,caption:txt,mentions:[partJid]}); return;
-    }
-  }
-  if(foto.startsWith('http')){
-    await sock.sendMessage(jid,{image:{url:foto},caption:txt,mentions:[partJid]}); return;
-  }
-  await sock.sendMessage(jid,{text:txt,mentions:[partJid]});
 }
 // ── Comando unificado $bemvindo / $saida (so ADM do grupo ou dono) ──
 // $bemvindo                painel com estado + como usar
@@ -353,7 +479,8 @@ async function comandoConfig(sock, msg, args, tipo){
   if(sub==='teste'){
     if(!c.on){ await responder(sock,jid,msg,`❌ Tá desligado! Liga com ${p}${cmd} on e testa de novo 👀`); return; }
     const sender=require('./identidade').idDoRemetente(msg,sock);
-    await enviar(sock,jid,tipo,sender,'este grupo');
+    try{ await enviar(sock,jid,tipo,sender,'este grupo'); }
+    catch(e){ await responder(sock,jid,msg,'⚠️ O teste falhou aqui ('+(e&&e.message?e.message:e)+'). Olha o Termux que eu deixei a causa lá.'); }
     return;
   }
   // Legado: fotopessoa on/off e semfoto continuam valendo.
@@ -418,4 +545,4 @@ async function comandoConfig(sock, msg, args, tipo){
   }
   await responder(sock,jid,msg,painel());
 }
-module.exports={load,save,get,set,format,isAdmin,detectarMidia,midiaMarcada,fotoMarcada,salvarFoto,salvarMidia,removerMidia,comandoMidia,enviar,comandoConfig,bannerPath,BANNERS,dadosDoGrupo};
+module.exports={load,save,get,set,format,isAdmin,detectarMidia,midiaMarcada,fotoMarcada,salvarFoto,salvarMidia,removerMidia,comandoMidia,enviar,comandoConfig,bannerPath,BANNERS,dadosDoGrupo,contarMembros,acharParticipante,idsDeParticipante,jidDeParticipante,logAmigavel};

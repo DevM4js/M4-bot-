@@ -29,7 +29,40 @@ const FONTES = [
   '/data/data/com.termux/files/usr/share/fonts/NotoSans-Bold.ttf',
   '/data/data/com.termux/files/usr/share/fonts/TTF/NotoSans-Bold.ttf',
 ];
-function fonte() { return FONTES.find(f => { try { return fs.existsSync(f); } catch (e) { return false; } }) || null; }
+let fonteCache; // undefined = ainda nao procurou; null = nao achou
+function fonte() {
+  if (fonteCache !== undefined) return fonteCache;
+  fonteCache = FONTES.find(f => { try { return fs.existsSync(f); } catch (e) { return false; } }) || null;
+  if (fonteCache) return fonteCache;
+  // v2.18.51: no Termux a fonte pode estar em outra pasta/nome
+  // (sem DejaVu instalado, o cartao inteiro falhava com "sem fonte"
+  // e o erro aparecia no terminal a cada entrada/saida). Varre as
+  // pastas de fonte conhecidas atras de qualquer TTF/OTF legivel,
+  // preferindo negrito de familia comum.
+  const dirs = [
+    '/data/data/com.termux/files/usr/share/fonts/TTF',
+    '/data/data/com.termux/files/usr/share/fonts',
+    '/usr/share/fonts/truetype/dejavu', '/usr/share/fonts/truetype/liberation',
+    '/usr/share/fonts/truetype/noto', '/usr/share/fonts/TTF', '/usr/share/fonts',
+  ];
+  const candidatos = [];
+  for (const dir of dirs) {
+    let nomes = [];
+    try { nomes = fs.readdirSync(dir); } catch (e) { continue; }
+    for (const nome of nomes) {
+      if (!/\.(ttf|otf)$/i.test(nome)) continue;
+      let pontos = 0;
+      if (/bold/i.test(nome)) pontos += 4;
+      if (/dejavu|liberation|notosans|roboto|opensans|ubuntu/i.test(nome)) pontos += 3;
+      if (/mono|serif|italic|thin|light|condensed/i.test(nome)) pontos -= 2;
+      candidatos.push({ caminho: path.join(dir, nome), pontos });
+    }
+    if (candidatos.length) break;
+  }
+  candidatos.sort((a, b) => b.pontos - a.pontos);
+  fonteCache = candidatos.length ? candidatos[0].caminho : null;
+  return fonteCache;
+}
 
 // ── PNG RGBA mínimo (mesmo espírito do utils/fotoPerfil) ──
 function crc32(buf) {
@@ -123,16 +156,32 @@ function avatarSemFoto() {
 // assets/ aqui, na primeira vez que o fundo é pedido. Se o arquivo
 // já existe mas é de uma arte antiga (hash diferente), troca.
 function materializarFundo(arquivo, destino) {
+  // Devolve o caminho de um fundo legivel e integro, ou null.
+  // v2.18.51: antes a falha era silenciosa e o cartao morria com
+  // "fundo nao encontrado" (erro no Termux a cada entrada). Agora,
+  // se assets/ nao aceita escrita (atualizacao/permissao), a arte
+  // materializa numa pasta temporaria e o cartao sai do mesmo jeito.
   try {
     const embutido = require('./fundos')[arquivo];
-    if (!embutido) return;
-    if (fs.existsSync(destino)) {
-      const atual = crypto.createHash('sha256').update(fs.readFileSync(destino)).digest('hex');
-      if (atual === embutido.sha256) return;
+    if (!embutido || !embutido.base64) return null;
+    const integro = (caminho) => {
+      try {
+        if (!fs.existsSync(caminho) || !fs.statSync(caminho).size) return false;
+        if (!embutido.sha256) return true;
+        return crypto.createHash('sha256').update(fs.readFileSync(caminho)).digest('hex') === embutido.sha256;
+      } catch (e) { return false; }
+    };
+    if (integro(destino)) return destino;
+    const buf = Buffer.from(embutido.base64, 'base64');
+    for (const alvo of [destino, path.join(os.tmpdir(), 'm4-fundos', arquivo)]) {
+      try {
+        fs.mkdirSync(path.dirname(alvo), { recursive: true });
+        fs.writeFileSync(alvo, buf);
+        if (integro(alvo)) return alvo;
+      } catch (e) { /* tenta o proximo destino */ }
     }
-    fs.mkdirSync(path.dirname(destino), { recursive: true });
-    fs.writeFileSync(destino, Buffer.from(embutido.base64, 'base64'));
-  } catch (e) { /* sem fundo, quem chama cai pro texto */ }
+    return null;
+  } catch (e) { return null; }
 }
 function fundoPath(tipo, n) {
   const modelo = [1, 2, 3].includes(Number(n)) ? Number(n) : 1;
@@ -140,8 +189,7 @@ function fundoPath(tipo, n) {
   // reaproveitam as artes do bem-vindo.
   const arquivo = tipo === 'saida' && modelo === 1 ? 'saida-1.jpg' : `bemvindo-${modelo}.jpg`;
   const destino = path.join(__dirname, '../assets', arquivo);
-  materializarFundo(arquivo, destino);
-  return destino;
+  return materializarFundo(arquivo, destino) || destino;
 }
 // Nome com fonte estilizada (𝕸𝖚𝖓𝖉𝖔, Ｍ４, 𝒩𝒶𝓂𝑒, Ⓐ) não existe na
 // fonte do Termux: sem normalizar, o drawtext mostra quadradinho
@@ -173,14 +221,17 @@ function tamanhoFonte(txt, base, min, refChars) {
 }
 // Gera o cartão e devolve Buffer JPEG. fotoBuf null = silhueta.
 async function gerarCartao({ tipo = 'bemvindo', fundo = 1, nome = '', grupo = '', membros = null, fotoBuf = null, botNome = 'M4 BOT' } = {}) {
+  // v2.18.51: cascata de tentativas em vez de morrer na primeira.
+  // Sem fonte -> cartao sem texto desenhado (legenda leva o texto).
+  // Fundo faltando/corrompido -> fundo escuro gerado pelo ffmpeg.
+  // Foto de perfil invalida -> silhueta. So falha de verdade se o
+  // ffmpeg nao existir ou todas as tentativas quebrarem; ai o erro
+  // sai codificado em PT-BR pra quem chama logar a causa uma vez.
   const f = fonte();
-  if (!f) throw new Error('sem fonte pro cartão');
   const bg = fundoPath(tipo, fundo);
-  if (!fs.existsSync(bg)) throw new Error('fundo do cartão não encontrado');
+  const bgOk = (() => { try { return fs.existsSync(bg) && fs.statSync(bg).size > 0; } catch (e) { return false; } })();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4cartao-'));
   try {
-    const fotoPath = path.join(dir, 'foto.img');
-    fs.writeFileSync(fotoPath, fotoBuf && fotoBuf.length ? fotoBuf : avatarSemFoto());
     const acento = tipo === 'saida' && Number(fundo) === 1 ? ACENTOS.saida : (ACENTOS[Number(fundo)] || ACENTOS[1]);
     const overlayPath = path.join(dir, 'overlay.png'); fs.writeFileSync(overlayPath, overlayPng(acento));
     const mascaraPath = path.join(dir, 'mascara.png'); fs.writeFileSync(mascaraPath, mascaraPng());
@@ -198,22 +249,50 @@ async function gerarCartao({ tipo = 'bemvindo', fundo = 1, nome = '', grupo = ''
       { txt: membrosTxt, y: 544, size: 32, cor: '0xBBBBBB' },
       { txt: botTxt, y: 632, size: 26, cor: 'white@0.75' },
     ].filter(l => l.txt);
-    const draw = linhas.map((l, i) => {
+    const draw = f ? linhas.map((l, i) => {
       const tp = path.join(dir, `t${i}.txt`); fs.writeFileSync(tp, l.txt, 'utf-8');
       return `drawtext=fontfile=${f}:textfile=${tp}:fontsize=${l.size}:fontcolor=${l.cor}:shadowcolor=black@0.8:shadowx=3:shadowy=3:x=(w-text_w)/2:y=${l.y}`;
-    }).join(',');
-    const filtro =
-      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}[bg];` +
-      `[1:v]scale=${FOTO_D}:${FOTO_D}:force_original_aspect_ratio=increase,crop=${FOTO_D}:${FOTO_D},format=rgba[pf];` +
-      `[3:v]format=gray[mask];[pf][mask]alphamerge[pfc];` +
-      `[bg][2:v]overlay=0:0[b1];[b1][pfc]overlay=(W-w)/2:${FOTO_Y}[b2];[b2]${draw}[out]`;
-    const saida = path.join(dir, 'cartao.jpg');
-    await execFileAsync('ffmpeg', ['-y', '-i', bg, '-i', fotoPath, '-i', overlayPath, '-i', mascaraPath,
-      '-filter_complex', filtro, '-map', '[out]', '-frames:v', '1', '-q:v', '3', saida],
-      { timeout: 30000 });
-    const buf = fs.readFileSync(saida);
-    if (!buf.length) throw new Error('cartão vazio');
-    return buf;
+    }).join(',') : '';
+
+    const fotoReal = fotoBuf && fotoBuf.length ? fotoBuf : null;
+    const tentativas = [
+      { foto: fotoReal, texto: !!draw },
+      { foto: fotoReal, texto: false },
+      { foto: null, texto: !!draw },
+      { foto: null, texto: false },
+    ].filter((t, i, arr) => arr.findIndex(x => x.foto === t.foto && x.texto === t.texto) === i);
+
+    let ultimoErro = null;
+    for (const tentativa of tentativas) {
+      const fotoPath = path.join(dir, 'foto.img');
+      fs.writeFileSync(fotoPath, tentativa.foto || avatarSemFoto());
+      const filtro =
+        `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}[bg];` +
+        `[1:v]scale=${FOTO_D}:${FOTO_D}:force_original_aspect_ratio=increase,crop=${FOTO_D}:${FOTO_D},format=rgba[pf];` +
+        `[3:v]format=gray[mask];[pf][mask]alphamerge[pfc];` +
+        `[bg][2:v]overlay=0:0[b1];[b1][pfc]overlay=(W-w)/2:${FOTO_Y}[b2]` +
+        (tentativa.texto && draw ? `;[b2]${draw}[out]` : `[out]`);
+      const entradaFundo = bgOk ? ['-i', bg] : ['-f', 'lavfi', '-i', `color=c=0x141414:s=${W}x${H}`];
+      const saida = path.join(dir, 'cartao.jpg');
+      try {
+        await execFileAsync('ffmpeg', ['-y', ...entradaFundo, '-i', fotoPath, '-i', overlayPath, '-i', mascaraPath,
+          '-filter_complex', filtro, '-map', '[out]', '-frames:v', '1', '-q:v', '3', saida],
+          { timeout: 20000 });
+        const buf = fs.readFileSync(saida);
+        // JPEG de verdade (FFD8) e com tamanho plausivel.
+        if (buf.length > 1000 && buf[0] === 0xFF && buf[1] === 0xD8) return buf;
+        throw new Error('cartão saiu vazio ou inválido');
+      } catch (e) {
+        ultimoErro = e;
+        if (e && e.code === 'ENOENT') break; // sem ffmpeg, repetir nao adianta
+      }
+    }
+    const erro = new Error(ultimoErro && ultimoErro.code === 'ENOENT'
+      ? 'ffmpeg não encontrado no Termux (instala com: pkg install ffmpeg)'
+      : 'ffmpeg não conseguiu gerar o cartão' + (f ? '' : ' (e nenhuma fonte foi achada no aparelho)'));
+    erro.codigo = ultimoErro && ultimoErro.code === 'ENOENT' ? 'FFMPEG_AUSENTE' : 'CARTAO_FALHOU';
+    erro.causa = ultimoErro;
+    throw erro;
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 }
-module.exports = { gerarCartao, fundoPath, avatarSemFoto, limparNomeCartao };
+module.exports = { gerarCartao, fundoPath, avatarSemFoto, limparNomeCartao, fonte };
