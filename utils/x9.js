@@ -36,6 +36,14 @@ function setLigado(jid, on) {
   save(d);
 }
 function eventos(jid) { return grupoDe(load(), jid).eventos.slice(); }
+function limpar(jid) {
+  const d = load();
+  const g = grupoDe(d, jid);
+  const quantos = g.eventos.length;
+  g.eventos = [];
+  save(d);
+  return quantos;
+}
 
 // Registra um evento (texto já pronto, sem número cru). Deduplica o
 // mesmo evento chegando por dois caminhos (groups.update + stub).
@@ -63,6 +71,7 @@ function aprenderNome(jid, ids, nome) {
   if (!validos.length) return;
   const d = load();
   const g = grupoDe(d, jid);
+  if (g.on === false) return; // x9 desligado: nem nome aprende
   let mudou = false;
   for (const id of validos) {
     if (g.nomes[id] !== limpo) { g.nomes[id] = limpo; mudou = true; }
@@ -182,6 +191,9 @@ async function registrarGrupos(sock, updates) {
       } else if (u.restrict === false) {
         registrar(u.id, '🛡️ ' + autor + ' liberou a edição dos dados do grupo pra todo mundo');
       }
+      if (typeof u.inviteCode === 'string' && u.inviteCode) {
+        registrar(u.id, '🔗 ' + autor + ' trocou o link de convite do grupo');
+      }
       if (u.ephemeralDuration !== undefined && u.ephemeralDuration !== null) {
         registrar(u.id, '⏳ ' + autor + (Number(u.ephemeralDuration) > 0
           ? ' ligou as mensagens temporárias'
@@ -226,11 +238,11 @@ async function registrarStubs(sock, payload) {
       } else if (tipo === 'desc') {
         texto = '📝 ' + autor + ' mudou a descrição do grupo';
       } else if (tipo === 'announce') {
-        texto = String(params[0]) === 'true'
+        texto = ['true', 'on', '1'].includes(String(params[0]).toLowerCase())
           ? '🔒 ' + autor + ' fechou o grupo (só ADM fala)'
           : '🔓 ' + autor + ' abriu o grupo (todo mundo fala)';
       } else if (tipo === 'restrict') {
-        texto = String(params[0]) === 'true'
+        texto = ['true', 'on', '1'].includes(String(params[0]).toLowerCase())
           ? '🛡️ ' + autor + ' restringiu o grupo (só ADM edita os dados)'
           : '🛡️ ' + autor + ' liberou a edição dos dados do grupo pra todo mundo';
       }
@@ -254,6 +266,7 @@ module.exports = {
   ligado,
   setLigado,
   eventos,
+  limpar,
   registrar,
   aprenderNome,
   aprenderDoPayload,

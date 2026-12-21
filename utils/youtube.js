@@ -510,7 +510,7 @@ async function baixarGenerico(url, opcoes = {}) {
   // --ignore-errors pra carrossel foto+vídeo entregar o vídeo.
   const relogios = {
     ...opcoes,
-    tetoMs: modo === 'audio' ? TETO_AUDIO_MS : TETO_VIDEO_MS,
+    tetoMs: opcoes.tetoMs || (modo === 'audio' ? TETO_AUDIO_MS : TETO_VIDEO_MS),
     ...(instagram ? { userAgent: null } : {}),
   };
   const extras = instagram ? ['--ignore-errors'] : null;

@@ -15,13 +15,13 @@ function load(){ try{ return JSON.parse(fs.readFileSync(file,'utf-8')); }catch(e
 function save(d){ fs.mkdirSync(path.dirname(file),{recursive:true}); fs.writeFileSync(file,JSON.stringify(d,null,2)); }
 function get(jid){
   const d=load(); if(!d[jid]) d[jid]={
-    bemvindo:{on:true,text:'╭┄ ☠️ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ⚡ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥',foto:'',modoFoto:'pessoa',banner:1,usarBanner:true,cartaoMigrado:true},
-    saida:{on:true,text:'╭┄ ☠️ 『 *ATÉ LOGO* 』\n┊ @nome saiu do @grupo.\n┊ Valeu pela passagem! ⚡\n╰┄┄┄┄ 🔥 ┄┄┄┄╯\n\nA porta fica aberta pra você! ⚡',foto:'',modoFoto:'pessoa',banner:1,usarBanner:true,cartaoMigrado:true}
+    bemvindo:{on:false,text:'╭┄ ☠️ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ⚡ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥',foto:'',modoFoto:'pessoa',banner:1,usarBanner:true,cartaoMigrado:true},
+    saida:{on:false,text:'╭┄ ☠️ 『 *ATÉ LOGO* 』\n┊ @nome saiu do @grupo.\n┊ Valeu pela passagem! ⚡\n╰┄┄┄┄ 🔥 ┄┄┄┄╯\n\nA porta fica aberta pra você! ⚡',foto:'',modoFoto:'pessoa',banner:1,usarBanner:true,cartaoMigrado:true}
   };
   // Migracao: config antiga (fotoPessoa/foto) vira modoFoto sem
   // mudar o comportamento que o grupo ja tinha.
   for(const tipo of ['bemvindo','saida']){
-    const c=d[jid][tipo]||(d[jid][tipo]={on:true,text:'',foto:''});
+    const c=d[jid][tipo]||(d[jid][tipo]={on:false,text:'',foto:''});
     if(!['pessoa','fixa','texto'].includes(c.modoFoto)){
       c.modoFoto=(c.fotoPessoa===false&&c.foto)?'fixa':'pessoa';
     }
@@ -36,12 +36,20 @@ function get(jid){
     if(c.usarBanner===undefined) c.usarBanner=!c.foto;
     if(typeof c.text!=='string') c.text='';
     if(typeof c.foto!=='string') c.foto='';
-    c.on=c.on!==false;
+    c.on=c.on===true;
     // Padrao antigo (nunca customizado) vira o novo formato em caixa.
     const antigos={
       bemvindo:['╭┄ ⚡ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ☠️ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥','👋 Bem-vindo(a), @nome! Seja bem-vindo(a) ao grupo @grupo 🎉\nLeia as regras e se divirta!','╭┄ 🌸 『 *BEM-VINDO(A)* 』\n┊ Olá, @nome! Seja muito\n┊ bem-vindo(a) ao @grupo!\n╰┄┄┄┄ ❀ ┄┄┄┄╯\n\nPara enturmar com a galera, mande\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nDivirta-se e respeite as regras! ✨'],
       saida:['👋 @nome saiu do grupo @grupo. Ate mais! 😢','╭┄ 🌙 『 *ATÉ LOGO* 』\n┊ @nome saiu do @grupo.\n┊ Volte quando quiser! 💫\n╰┄┄┄┄ ❀ ┄┄┄┄╯\n\nA porta fica aberta pra você! ✨']
     };
+    if(!c.perGrupo){
+      c.perGrupo=true;
+      const textoPadrao=[
+        '╭┄ ☠️ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ⚡ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥',
+        '╭┄ ☠️ 『 *ATÉ LOGO* 』\n┊ @nome saiu do @grupo.\n┊ Valeu pela passagem! ⚡\n╰┄┄┄┄ 🔥 ┄┄┄┄╯\n\nA porta fica aberta pra você! ⚡',
+        '', ...antigos[tipo]];
+      if(c.on&&!c.manual&&!c.foto&&textoPadrao.includes(c.text)) c.on=false;
+    }
     if(antigos[tipo].includes(c.text)) c.text=(tipo==='bemvindo'
       ?'╭┄ ☠️ 『 *BEM-VINDO* 』\n┊ Salve, @nome! Você chegou\n┊ no @grupo. 🔥\n╰┄┄┄┄ ⚡ ┄┄┄┄╯\n\nPra enturmar com a galera, manda\nsua apresentação:\n📸 *Foto:*\n🎂 *Idade:*\n📍 *Estado:*\n\nRespeita as regras e aproveita! 🔥'
       :'╭┄ ☠️ 『 *ATÉ LOGO* 』\n┊ @nome saiu do @grupo.\n┊ Valeu pela passagem! ⚡\n╰┄┄┄┄ 🔥 ┄┄┄┄╯\n\nA porta fica aberta pra você! ⚡');
@@ -111,7 +119,7 @@ function removerMidia(jid, tipo){
   removerArquivosMidia(jid,tipo);
   const cfg=get(jid);
   cfg[tipo].foto='';
-  cfg[tipo].modoFoto='texto'; cfg[tipo].fotoPessoa=false;
+  cfg[tipo].modoFoto='texto'; cfg[tipo].fotoPessoa=false; cfg[tipo].manual=true; cfg[tipo].perGrupo=true;
   set(jid,cfg);
 }
 // $ftbv / $ftback: ADM (ou dono) marca foto/GIF/vídeo curto e salva
@@ -150,7 +158,7 @@ async function comandoMidia(sock, msg, args, tipo){
     return;
   }
   const cfg=get(jid);
-  cfg[tipo].foto=salvarMidia(jid,tipo,m.buf,m.ext); cfg[tipo].modoFoto='fixa'; cfg[tipo].fotoPessoa=false; cfg[tipo].usarBanner=false;
+  cfg[tipo].foto=salvarMidia(jid,tipo,m.buf,m.ext); cfg[tipo].modoFoto='fixa'; cfg[tipo].fotoPessoa=false; cfg[tipo].usarBanner=false; cfg[tipo].manual=true; cfg[tipo].perGrupo=true;
   set(jid,cfg);
   const nomeMidia=m.tipo==='imagem'?'Foto':(m.tipo==='gif'?'GIF':'Vídeo');
   await responder(sock,jid,msg,`✅ ${nomeMidia} ${doRotulo} salva! 🎉\nAgora quem ${tipo==='bemvindo'?'entrar':'sair'} recebe ela com a mensagem. Testa com $${tipo} teste 👀`);
@@ -427,6 +435,7 @@ async function aplicarTodos(sock, tipo, ligar){
   let mudaram=0, jaEstavam=0;
   for(const j of jids){
     const cfg=get(j);
+    cfg[tipo].manual=true; cfg[tipo].perGrupo=true;
     if(cfg[tipo].on===ligar) jaEstavam++;
     else { cfg[tipo].on=ligar; mudaram++; }
     set(j,cfg);
@@ -457,6 +466,12 @@ async function comandoConfig(sock, msg, args, tipo){
     }
     const ligar=v==='on'||v==='ligar';
     const r=await aplicarTodos(sock,tipo,ligar);
+    if(jid.endsWith('@g.us')){
+      try{ require('./x9').registrar(jid,
+        (ligar?'👋':'🚪')+' O dono '+(ligar?'ligou':'desligou')+' '+
+        (tipo==='bemvindo'?'o bem-vindo':'a saída')+' em todos os grupos ('+r.total+' grupos)');
+      }catch(e){ /* x9 nunca derruba o comando */ }
+    }
     await responder(sock,jid,msg,
       `╭━━━『 ${titulo} — TODOS OS GRUPOS 』━━━╮\n`+
       `┃ ${ligar?'✅ Ligado':'❌ Desligado'} em todos os grupos!\n`+
@@ -475,13 +490,13 @@ async function comandoConfig(sock, msg, args, tipo){
   const painel=()=>{
     const resumo=String(c.text||'').replace(/\n/g,' ').slice(0,90);
     return `╭━━━『 ${titulo} 』━━━╮\n`+
-    `┃ Estado: ${c.on?'✅ ligado':'❌ desligado'}\n`+
+    `┃ Estado neste grupo: ${c.on?'✅ ligado':'❌ desligado'}\n`+
     `┃ Foto: ${rotuloFoto(c,tipo)}\n`+
     `┃ Texto: ${resumo}${String(c.text||'').length>90?'…':''}\n`+
     `╰━━━━━━━━━━━━━━╯\n\n`+
     `⚙️ *Como configurar (ADM):*\n\n`+
-    `${p}${cmd} on — liga\n`+
-    `${p}${cmd} off — desliga\n`+
+    `${p}${cmd} on — liga SÓ neste grupo\n`+
+    `${p}${cmd} off — desliga SÓ neste grupo\n`+
     `${p}${cmd} todos on/off — dono: todos os grupos de uma vez\n\n`+
     `${p}${cmd} foto1 — cartão com foto de quem ${quem}\n`+
     `${p}${cmd} foto2 1/2/3 — fundo do cartão\n`+
@@ -494,7 +509,7 @@ async function comandoConfig(sock, msg, args, tipo){
     `📌 Foto própria: responda uma foto com ${p}${ft} (ela tem prioridade)\n`+
     `👀 Testar: ${p}${cmd} teste`;
   };
-  const salvar=()=>set(jid,cfg);
+  const salvar=()=>{ c.manual=true; c.perGrupo=true; set(jid,cfg); };
   const aplicarModo=(modo)=>{
     c.modoFoto=modo; c.fotoPessoa=modo==='pessoa';
   };
@@ -509,7 +524,7 @@ async function comandoConfig(sock, msg, args, tipo){
     await responder(sock,jid,msg,
       `╭━━━『 ${titulo} 』━━━╮\n`+
       `┃ ✅ Salvo!\n`+
-      `┃ Estado: ${c.on?'✅ ligado':'❌ desligado'}\n`+
+      `┃ Estado neste grupo: ${c.on?'✅ ligado':'❌ desligado'}\n`+
       `┃ Foto: ${rotuloFoto(c,tipo)}\n`+
       `╰━━━━━━━━━━━━━━╯`+(extra?`\n\n${extra}`:'')+
       `\n\n👀 Testa com ${p}${cmd} teste`);
@@ -524,7 +539,7 @@ async function comandoConfig(sock, msg, args, tipo){
     return;
   }
   if(sub==='teste'){
-    if(!c.on){ await responder(sock,jid,msg,`❌ Tá desligado! Liga com ${p}${cmd} on e testa de novo 👀`); return; }
+    if(!c.on){ await responder(sock,jid,msg,`❌ Tá desligado neste grupo! Liga com ${p}${cmd} on (só neste grupo) e testa de novo 👀`); return; }
     const sender=require('./identidade').idDoRemetente(msg,sock);
     try{ await enviar(sock,jid,tipo,sender,'este grupo'); }
     catch(e){ await responder(sock,jid,msg,'⚠️ O teste falhou aqui ('+(e&&e.message?e.message:e)+'). Olha o Termux que eu deixei a causa lá.'); }

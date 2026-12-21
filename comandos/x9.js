@@ -31,6 +31,21 @@ module.exports = {
     const arg = String((args && args[0]) || '').toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+    if (arg === 'limpar' || arg === 'apagar' || arg === 'zerar') {
+      if (!await grupo.podeAdmin(sock, msg)) {
+        await responder(sock, jid, msg,
+          '🔒 Limpar o histórico do x9 é só ADM do grupo (ou o dono) 🛡️');
+        return;
+      }
+      const quantos = x9.limpar(jid);
+      await responder(sock, jid, msg, caixa([
+        '🧹 Histórico do x9 limpo!',
+        quantos + ' acontecimento(s) apagado(s) desse grupo.',
+        'O registro continua ligado daqui pra frente. 🕵️',
+      ]));
+      return;
+    }
+
     if (arg === 'on' || arg === 'off' || arg === 'ligar' || arg === 'desligar') {
       if (!await grupo.podeAdmin(sock, msg)) {
         await responder(sock, jid, msg,
@@ -78,6 +93,7 @@ module.exports = {
       '📌 Mostrando ' + recentes.length + ' de ' + todos.length +
         ' registrados (guardo os últimos ' + x9.LIMITE + ').',
       '📌 Ver mais: *' + p + 'x9 30* • Desligar: *' + p + 'x9 off* (ADM)',
+      '📌 Limpar histórico: *' + p + 'x9 limpar* (ADM)',
     ]));
   },
 };

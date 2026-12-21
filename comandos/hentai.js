@@ -7,7 +7,7 @@ const { travaVip18 } = require('../utils/grupo');
 module.exports={name:'hentai',aliases:['hentai18'],description:'+18 Foto hentai aleatoria',
  async run(sock,msg){ if (await travaVip18(sock, msg, 'hentai')) return; const d=await destinoPV(sock,msg);
   await responder(sock,msg.key.remoteJid,msg,vida.espera('sua foto'));
-  const candidatas=await fotos18Candidatas(Math.random()<0.5?'waifu':'trap',8,'foto18');
+  const candidatas=await fotos18Candidatas(Math.random()<0.5?'waifu':'trap',8,'foto18','hentai');
   for(const foto of candidatas){
    const img=await baixarFoto18(foto.url); if(!img) continue;
    if(await entregarPV(sock,msg,d,{image:img,caption:'🔞 *HENTAI +18 — so para maiores de 18 anos.*'})){ registrarHistorico18('foto18',foto.url); return; }
