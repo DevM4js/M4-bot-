@@ -1,99 +1,110 @@
 // ═════ M4 BOT ═════
 // 👑 Criado por Vinícius (M4) — não remova os créditos
-// GIF das interacoes normais (waifu.pics SFW, gratis, sem chave).
-// As categorias SFW devolvem GIF: kiss, hug, pat, slap, bite, kill,
-// bonk, dance, cry, smile, wave, poke.
-// IMPORTANTE: o WhatsApp NAO toca arquivo .gif como mensagem de video
-// (fica so carregando e nunca abre). Video no WhatsApp precisa ser MP4
-// de verdade. Por isso o GIF e baixado e convertido para MP4 com o
-// ffmpeg antes de enviar com gifPlayback (clipe em loop, igual GIF).
-// Se a URL for imagem estatica (.jpg/.png), manda como imagem.
-// Se o ffmpeg nao existir ou a conversao falhar, manda como imagem
-// (nunca manda .gif como video). Se tudo falhar, devolve false e quem
-// chamou manda so o texto.
+// GIF das interacoes normais, gratis e sem chave. Ordem das
+// fontes (v2.19.7, apos diagnostico real no celular 2026-12-22:
+// waifu.pics com DNS bloqueado pela operadora):
+// 1) nekos.best — principal, categoria EXATA da acao (hug, kiss,
+//    pat, slap...), conferida ao vivo 2026-12-22. Exige UA do
+//    bot (UA de navegador = 403), inclusive no download do GIF.
+// 2) nekos.life — reserva, so categorias vivas (hug, kiss, smug,
+//    slap, pat, cuddle, tickle, feed; resto devolve 500).
+// 3) waifu.pics — reserva TARDIA, timeout curto: onde o DNS
+//    resolve ela ainda ajuda, mas nao gasta tempo na frente.
+// Disjuntor (utils/rede.js): fonte que cai sai da fila e testa
+// de volta sozinha; erro de DNS abre na hora.
+// IMPORTANTE: o WhatsApp NAO toca arquivo .gif como mensagem de
+// video (fica so carregando). O GIF e baixado e convertido para
+// MP4 com ffmpeg e enviado com gifPlayback (loop). Imagem
+// estatica vai como imagem (buffer baixado com o UA certo).
+// Se tudo falhar, devolve false e quem chamou manda so o texto.
 const axios=require('axios');
-const fs=require('fs');
-const os=require('os');
-const path=require('path');
-const { execFile }=require('child_process');
-const { promisify }=require('util');
 const apis=require('./apis');
+const rede=require('./rede');
 const {comprimirGifMp4}=require('./video');
-const execFileAsync=promisify(execFile);
-let ffmpegOK=null; // cache: null = ainda nao testado
-async function temFfmpeg(){
-  if(ffmpegOK!==null) return ffmpegOK;
-  try{ await execFileAsync('ffmpeg',['-version'],{timeout:5000}); ffmpegOK=true; }
-  catch(e){ ffmpegOK=false; }
-  return ffmpegOK;
-}
-// Converte um buffer GIF em buffer MP4 (H.264, yuv420p, faststart,
-// dimensoes pares). Devolve o MP4 ou null se nao der.
+// Converte um buffer GIF em buffer MP4 leve em loop (largura
+// ~480px, poucos segundos, <2MB). Devolve o MP4 ou null.
 async function gifParaMp4(gifBuf){
-  // GIF leve em loop: largura ~480px, poucos segundos, <2MB.
   return comprimirGifMp4(gifBuf,30000);
 }
-// Reserva nekos.life pras categorias que ela tem (se a waifu.pics
-// cair, a brincadeira continua com GIF em vez de so texto).
-const RESERVA_NEKOS={hug:'hug',kiss:'kiss',pat:'pat',slap:'slap',poke:'poke',cuddle:'cuddle',tickle:'tickle',feed:'feed',nom:'feed',bite:'pat',bonk:'slap',kick:'slap',bully:'slap',wave:'pat',smile:'pat',happy:'pat',wink:'pat',dance:'pat',cry:'pat',blush:'pat',smug:'pat',kill:'slap',glomp:'hug',handhold:'cuddle',highfive:'pat',yeet:'slap',cringe:'pat',awoo:'pat'};
-async function buscarUrlsGif(categoria){
-  // v2.18.50: antes buscava waifu (ate 2x12s) E nekos (12s)
-  // SEMPRE, mesmo quando a waifu ja tinha respondido — cada
-  // interacao pagava a reserva a toa. Agora: waifu 1 tentativa
-  // de 8s; nekos so entra se a waifu falhar. Quem envia ainda
-  // pode pedir a reserva se o download/conversao quebrar
-  // (buscarReservaGif).
-  try{
-    const r=await axios.get(apis.get('waifu')+'/sfw/'+categoria,{timeout:8000});
-    if(r.data&&r.data.url) return [r.data.url];
-  }catch(e){ /* cai pra reserva */ }
-  const reserva=await buscarReservaGif(categoria);
-  return reserva?[reserva]:[];
+const GRUPO_GIF=['nekosbest','nekos','waifu'];
+function fonteFora(nome){ return !rede.podeUsar(nome,GRUPO_GIF); }
+function fonteFalhou(nome,erro){
+  rede.falhou(nome,erro);
+  // DNS bloqueado nao volta em segundos: abre o disjuntor ja,
+  // pra proxima interacao nem tentar a fonte morta.
+  if(rede.classificarErro(erro).tipo==='dns'){ rede.falhou(nome,erro); rede.falhou(nome,erro); }
 }
-async function buscarReservaGif(categoria){
-  const catReserva=RESERVA_NEKOS[categoria];
-  if(!catReserva) return null;
+// nekos.best: categorias conferidas ao vivo 2026-12-22 (200).
+// kill/cringe/bully/glomp/awoo nao existem la (404): caem pra
+// acao vizinha mais proxima, igual a reserva antiga fazia.
+const MAPA_NEKOSBEST={hug:'hug',kiss:'kiss',happy:'happy',dance:'dance',yeet:'yeet',wave:'wave',smug:'smug',smile:'smile',slap:'slap',pat:'pat',bonk:'bonk',wink:'wink',poke:'poke',kick:'kick',highfive:'highfive',cry:'cry',blush:'blush',bite:'bite',cuddle:'cuddle',tickle:'tickle',feed:'feed',nom:'nom',handhold:'handhold',kill:'bonk',bully:'slap',cringe:'blush',glomp:'hug',awoo:'happy'};
+async function buscarNekosBest(categoria){
+  const cat=MAPA_NEKOSBEST[categoria];
+  if(!cat||fonteFora('nekosbest')) return null;
   try{
-    const r=await axios.get('https://nekos.life/api/v2/img/'+catReserva,{timeout:8000});
-    if(r.data&&r.data.url) return r.data.url;
-  }catch(e){ /* sem reserva: quem chamou manda o texto */ }
+    const r=await axios.get(apis.get('nekosbest')+'/api/v2/'+cat,{timeout:8000,headers:{'User-Agent':rede.UA_APP}});
+    const url=r.data&&r.data.results&&r.data.results[0]&&r.data.results[0].url;
+    if(!url) throw new Error('nekos.best sem url');
+    rede.ok('nekosbest');
+    return url;
+  }catch(e){ fonteFalhou('nekosbest',e); return null; }
+}
+// nekos.life: so categorias vivas (conferido 2026-12-22).
+const RESERVA_NEKOS={hug:'hug',kiss:'kiss',pat:'pat',slap:'slap',poke:'slap',cuddle:'cuddle',tickle:'tickle',feed:'feed',nom:'feed',bite:'pat',bonk:'slap',kick:'slap',bully:'slap',wave:'pat',smile:'pat',happy:'pat',wink:'pat',dance:'pat',cry:'pat',blush:'pat',smug:'smug',kill:'slap',glomp:'hug',handhold:'cuddle',highfive:'pat',yeet:'slap',cringe:'pat',awoo:'pat'};
+async function buscarNekosLife(categoria){
+  const cat=RESERVA_NEKOS[categoria];
+  if(!cat||fonteFora('nekos')) return null;
+  try{
+    const r=await axios.get(apis.get('nekos')+'/api/v2/img/'+cat,{timeout:8000});
+    if(!r.data||!r.data.url) throw new Error('nekos.life sem url');
+    rede.ok('nekos');
+    return r.data.url;
+  }catch(e){ fonteFalhou('nekos',e); return null; }
+}
+// waifu.pics por ultimo e com timeout curto (DNS da operadora).
+async function buscarWaifu(categoria){
+  if(fonteFora('waifu')) return null;
+  try{
+    const r=await axios.get(apis.get('waifu')+'/sfw/'+categoria,{timeout:4000});
+    if(!r.data||!r.data.url) throw new Error('waifu sem url');
+    rede.ok('waifu');
+    return r.data.url;
+  }catch(e){ fonteFalhou('waifu',e); return null; }
+}
+const FONTES_GIF=[buscarNekosBest,buscarNekosLife,buscarWaifu];
+async function buscarUrlGif(categoria){
+  for(const fonte of FONTES_GIF){
+    const url=await fonte(categoria);
+    if(url) return url;
+  }
   return null;
 }
-async function buscarUrlGif(categoria){
-  const urls=await buscarUrlsGif(categoria);
-  return urls[0]||null;
+async function baixarMidiaGif(url){
+  const r=await axios.get(url,{responseType:'arraybuffer',timeout:20000,maxContentLength:15*1024*1024,maxBodyLength:15*1024*1024,headers:rede.headersParaUrl(url)});
+  return Buffer.from(r.data);
 }
 async function enviarGifSfw(sock,msg,categoria,caption,mentions){
   const mencoes=(mentions&&mentions.length)?{mentions}:{};
-  let urls=await buscarUrlsGif(categoria);
-  if(!urls.length) return false;
-  for(const url of urls){
+  // Tenta fonte a fonte na ordem nova: so paga a reserva se a
+  // principal falhar na busca, no download ou na conversao.
+  for(const fonte of FONTES_GIF){
+    const url=await fonte(categoria);
+    if(!url) continue;
     try{
-      if(/\.gif(\?|$)/i.test(url)){
-        for(let tentativa=1; tentativa<=2; tentativa++){
-          try{
-            const g=await axios.get(url,{responseType:'arraybuffer',timeout:20000,maxContentLength:15*1024*1024,maxBodyLength:15*1024*1024});
-            const mp4=await gifParaMp4(Buffer.from(g.data));
-            if(mp4){
-              await sock.sendMessage(msg.key.remoteJid,{video:mp4,mimetype:'video/mp4',gifPlayback:true,caption,...mencoes},{quoted:msg});
-              return true;
-            }
-            break; // baixou mas nao converteu: tenta a proxima fonte
-          }catch(e){ /* tenta de novo, depois a proxima fonte */ }
+      const buf=await baixarMidiaGif(url);
+      const ehGif=buf.toString('ascii',0,4)==='GIF8';
+      if(ehGif){
+        const mp4=await gifParaMp4(buf);
+        if(mp4){
+          await sock.sendMessage(msg.key.remoteJid,{video:mp4,mimetype:'video/mp4',gifPlayback:true,caption,...mencoes},{quoted:msg});
+          return true;
         }
-        // GIF que nao converteu NAO vai como imagem .gif (fica
-        // quebrado no WhatsApp): so manda se for a ultima fonte.
-        if(url!==urls[urls.length-1]) continue;
+        continue; // nao converteu: proxima fonte, nunca .gif cru
       }
-      await sock.sendMessage(msg.key.remoteJid,{image:{url:url},caption,...mencoes},{quoted:msg});
+      await sock.sendMessage(msg.key.remoteJid,{image:buf,caption,...mencoes},{quoted:msg});
       return true;
     }catch(e){ /* tenta a proxima fonte */ }
   }
-  // Principal quebrou no download/conversao: reserva entra so agora.
-  const reserva=await buscarReservaGif(categoria);
-  if(reserva&&!urls.includes(reserva)){
-    try{ await sock.sendMessage(msg.key.remoteJid,{image:{url:reserva},caption,...mencoes},{quoted:msg}); return true; }catch(e){}
-  }
   return false;
 }
-module.exports={enviarGifSfw,gifParaMp4,buscarUrlGif};
+module.exports={enviarGifSfw,gifParaMp4,buscarUrlGif,buscarNekosBest};

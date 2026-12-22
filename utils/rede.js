@@ -153,7 +153,21 @@ function instalarResiliencia(axios) {
   } catch (e) {}
 }
 
+// User-Agent por host (v2.19.7, provado ao vivo 2026-12-22):
+// Danbooru (API e CDN donmai.us) e nekos.best devolvem 403 pra
+// UA de navegador e 200 pro UA do bot — o diagnóstico antigo
+// testava Danbooru com UA de navegador e marcava ❌ 403 mesmo
+// com a fonte de pé. Quem baixa/testa usa o mesmo UA do uso real.
+const UA_APP = 'M4-BOT/2.19 (WhatsApp bot)';
+const UA_NAVEGADOR = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36';
+function headersParaUrl(url) {
+  const u = String(url || '');
+  if (/donmai\.us|nekos\.best/.test(u)) return { 'User-Agent': UA_APP, Accept: 'application/json, image/*, video/*, */*' };
+  return { 'User-Agent': UA_NAVEGADOR };
+}
+
 // Teste leve de um host pro $diagnosticoapi: tempo + causa.
+// opcoes.headers permite testar com o UA real da fonte.
 async function testarHost(axios, nome, url, opcoes) {
   const inicio = Date.now();
   try {
@@ -161,7 +175,7 @@ async function testarHost(axios, nome, url, opcoes) {
       timeout: (opcoes && opcoes.timeout) || 8000,
       validateStatus: () => true,
       maxContentLength: 512 * 1024,
-      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' },
+      headers: (opcoes && opcoes.headers) || headersParaUrl(url),
       __semRetry: true,
     });
     const ms = Date.now() - inicio;
@@ -176,4 +190,5 @@ async function testarHost(axios, nome, url, opcoes) {
 module.exports = {
   classificarErro, causaProvavel, podeUsar, falhou, ok,
   errosRecentes, estadoDisjuntor, comRetry, instalarResiliencia, testarHost,
+  UA_APP, UA_NAVEGADOR, headersParaUrl,
 };

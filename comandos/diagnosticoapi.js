@@ -47,13 +47,21 @@ module.exports = {
       return;
     }
     await responder(sock, msg.key.remoteJid, msg, '🩺 Testando as APIs daqui do celular, um instante...');
+    // Ordem real de uso (v2.19.7): GIF nekos.best -> nekos.life
+    // -> waifu.pics (reserva tardia). Cada host testado com o
+    // UA que o bot usa de verdade (Danbooru/nekos.best dao 403
+    // pra UA de navegador — o ❌ 403 antigo era falso alarme).
     const alvos = [
       ['YouTube ($play)', 'https://www.youtube.com/generate_204'],
-      ['GIF interações (waifu.pics)', apis.get('waifu') + '/sfw/kiss'],
+      ['GIF interações (nekos.best)', apis.get('nekosbest') + '/api/v2/hug'],
+      ['GIF reserva (nekos.life)', apis.get('nekos') + '/api/v2/img/hug'],
+      ['GIF reserva tardia (waifu.pics)', apis.get('waifu') + '/sfw/kiss'],
       ['+18 RedGifs', apis.get('redgifs') + '/v2/auth/temporary'],
       ['+18 Eporner', apis.get('eporner') + '/api/v2/video/search/?query=test&per_page=1&format=json'],
       ['+18 RedTube', apis.get('redtube') + '/?data=redtube.Videos.searchVideos&output=json&search=test&page=1'],
       ['+18 Danbooru', apis.get('danbooru') + '/posts.json?limit=1&tags=rating:e'],
+      ['+18 Konachan', apis.get('konachan') + '/post.json?limit=1&tags=rating:e'],
+      ['+18 NekosAPI', apis.get('nekosapi') + '/v4/images/random?rating=explicit&limit=1'],
       ['IA (Pollinations)', apis.get('ia') + '/oi'],
       ['Consultas (ViaCEP)', apis.get('cep') + '/ws/01310100/json/'],
       ['Música info (Deezer)', apis.get('deezer') + '/chart/0/tracks?limit=1'],
@@ -68,8 +76,8 @@ module.exports = {
     const linhas = resultados.map(r => (r.ok ? '✅' : '❌') + ' *' + r.nome + '* — ' + r.detalhe);
     let veredito;
     const dnsOk = resultados[0].ok;
-    const ytOk = resultados[2].ok;
-    const mais18 = resultados.slice(4, 8);
+    const ytOk = resultados.find(r => r.nome.startsWith('YouTube')).ok;
+    const mais18 = resultados.filter(r => r.nome.startsWith('+18'));
     if (ok === resultados.length) veredito = 'Tudo respondeu daqui ✅ Se algum comando falhar agora, é a fonte daquele comando, não a rede.';
     else if (!dnsOk || ok <= 2) veredito = 'Quase nada respondeu: parece rede/DNS dentro do Termux. Troca Wi-Fi/dados móveis, liga/desliga o modo avião e roda de novo.';
     else if (mais18.every(r => !r.ok) && ytOk) veredito = 'Só o +18 caiu daqui: fonte fora ou operadora/rede bloqueando esses hosts. O resto do bot está de pé.';

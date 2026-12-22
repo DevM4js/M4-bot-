@@ -12,9 +12,15 @@ const rede=require('./rede');
 // - Eporner: API publica /api/v2/video/search (thumb + link; o MP4
 //   direto do CDN deles bloqueia, entao nao tentamos baixar o arquivo)
 // - waifu.pics NSFW: https://api.waifu.pics/nsfw/{waifu,neko,trap,blowjob}
+//   (reserva TARDIA desde a v2.19.7: diagnostico real 2026-12-22
+//   mostrou DNS dela bloqueado pela operadora do Vinicius)
 // - nekos.life: GET /api/v2/img/lewd devolve {url} (foto de reserva;
 //   conferido 2026-12-21: so lewd/neko/waifu/spank vivos, resto 500)
-// - Danbooru: /posts.json?tags=rating:e+<acao> (foto hentai da acao)
+// - Danbooru: /posts.json?tags=rating:e+<acao> (foto/animado da
+//   acao; API e CDN exigem UA do bot, UA de navegador = 403)
+// - Konachan: /post.json?tags=rating:e+<acao> (reserva nova
+//   v2.19.7, conferida ao vivo 2026-12-22; arquivo grande, so
+//   entra candidato leve <=8MB)
 // - Eporner vira video de verdade via yt-dlp na pagina do video;
 //   se nao baixar, thumb (default_thumb.src) + link
 // - RedTube: API publica sem chave (api.redtube.com,
@@ -35,9 +41,14 @@ const espera=ms=>new Promise(r=>setTimeout(r,ms));
 // v2.19.6: disjuntor meio-aberto (utils/rede.js) — fonte que
 // caiu testa de novo sozinha apos 60s e nunca ficam TODAS as
 // fontes +18 travadas juntas (relato "todas as APIs caiu").
-const GRUPO18=['waifu','nekos','danbooru','nekosapi','redgifs','eporner','redtube'];
+const GRUPO18=['waifu','nekos','danbooru','konachan','nekosapi','redgifs','eporner','redtube'];
 function fonteFora(nome){ return !rede.podeUsar(nome,GRUPO18); }
-function fonteFalhou(nome,erro){ rede.falhou(nome,erro); }
+function fonteFalhou(nome,erro){
+  rede.falhou(nome,erro);
+  // DNS bloqueado (waifu.pics na operadora dele) nao volta em
+  // segundos: abre o disjuntor ja e a fonte sai da fila.
+  if(rede.classificarErro(erro).tipo==='dns'){ rede.falhou(nome,erro); rede.falhou(nome,erro); }
+}
 function fonteOk(nome){ rede.ok(nome); }
 function causa18(){ return rede.causaProvavel(rede.errosRecentes(GRUPO18)); }
 function comTimeout(promessa,ms,rotulo){
@@ -78,7 +89,7 @@ async function waifuNsfw(cat){
   const cats=['waifu','neko','trap','blowjob'];
   const c=cats.includes(cat)?cat:cats[Math.floor(Math.random()*cats.length)];
   try{
-    const r=await axios.get(apis.get('waifu')+'/nsfw/'+c,{timeout:7000});
+    const r=await axios.get(apis.get('waifu')+'/nsfw/'+c,{timeout:4000}); // reserva tardia: timeout curto
     if(!r.data||!r.data.url) throw new Error('waifu sem url');
     fonteOk('waifu');
     return r.data.url;
@@ -105,7 +116,7 @@ async function danbooruFotos(tags,limite){
   const tag=(Array.isArray(tags)?tags:[tags]).filter(Boolean)[0]||'1girl';
   try{
     const pagina=1+Math.floor(Math.random()*5);
-    const r=await axios.get(apis.get('danbooru')+'/posts.json',{params:{limit:30,page:pagina,tags:'rating:e '+tag},timeout:9000,headers:{'User-Agent':'M4-BOT/2.19 (WhatsApp bot)'}});
+    const r=await axios.get(apis.get('danbooru')+'/posts.json',{params:{limit:30,page:pagina,tags:'rating:e '+tag},timeout:9000,headers:{'User-Agent':rede.UA_APP,Accept:'application/json'}});
     fonteOk('danbooru');
     return (Array.isArray(r.data)?r.data:[])
       .filter(x=>x&&x.file_url&&['jpg','png','webp'].includes(x.file_ext)&&(x.file_size||0)<=8*1024*1024)
@@ -122,7 +133,7 @@ async function danbooruAnimados(tag,limite){
   const t=tag||'sex';
   try{
     const pagina=1+Math.floor(Math.random()*3);
-    const r=await axios.get(apis.get('danbooru')+'/posts.json',{params:{limit:40,page:pagina,tags:'rating:e '+t+' (filetype:mp4 or filetype:gif or filetype:webm)'},timeout:12000,headers:{'User-Agent':'M4-BOT/2.19 (WhatsApp bot)'}});
+    const r=await axios.get(apis.get('danbooru')+'/posts.json',{params:{limit:40,page:pagina,tags:'rating:e '+t+' (filetype:mp4 or filetype:gif or filetype:webm)'},timeout:12000,headers:{'User-Agent':rede.UA_APP,Accept:'application/json'}});
     fonteOk('danbooru');
     return (Array.isArray(r.data)?r.data:[])
       .filter(x=>x&&x.file_url&&['mp4','gif','webm'].includes(x.file_ext)&&(x.file_size||0)>0&&(x.file_size||0)<=8*1024*1024)
@@ -131,6 +142,26 @@ async function danbooruAnimados(tag,limite){
       .map(x=>({url:x.file_url,fonte:'danbooru-animado/'+t,id:'danbooru:'+x.id,tamanho:x.file_size}));
   }catch(e){ fonteFalhou('danbooru',e); throw e; }
 }
+// Konachan (v2.19.7, publica sem chave, conferida ao vivo
+// 2026-12-22): foto/animado hentai por tag, reserva do Danbooru.
+// Arquivo de la e grande (wallpaper): so candidato leve entra.
+async function konachanPosts(tag,animado,limite){
+  if(fonteFora('konachan')) throw new Error('konachan fora do ar (disjuntor)');
+  const t=tag||'sex';
+  try{
+    const pagina=1+Math.floor(Math.random()*3);
+    const r=await axios.get(apis.get('konachan')+'/post.json',{params:{limit:40,page:pagina,tags:'rating:e '+t+(animado?' animated':'')},timeout:10000,headers:{'User-Agent':rede.UA_NAVEGADOR}});
+    fonteOk('konachan');
+    const exts=animado?['mp4','gif','webm']:['jpg','png','webp'];
+    return (Array.isArray(r.data)?r.data:[])
+      .filter(x=>x&&x.file_url&&exts.includes(x.file_ext)&&(x.file_size||0)>0&&(x.file_size||0)<=8*1024*1024)
+      .sort((a,b)=>(a.file_size||0)-(b.file_size||0))
+      .slice(0,limite||6)
+      .map(x=>({url:x.file_url,fonte:'konachan'+(animado?'-animado':'')+'/'+t,id:'konachan:'+x.id,tamanho:x.file_size}));
+  }catch(e){ fonteFalhou('konachan',e); throw e; }
+}
+async function konachanFotos(tag,limite){ return konachanPosts(tag,false,limite||8); }
+async function konachanAnimados(tag,limite){ return konachanPosts(tag,true,limite||6); }
 // NekosAPI (v2.19.5, publica sem chave, conferida ao vivo
 // 2026-12-21): foto explicit de reserva quando waifu/nekos caem.
 async function nekosApiFoto(){
@@ -147,7 +178,7 @@ async function nekosApiFoto(){
 // conferida: quem prova duracao/tamanho e o comprimirGifMp4.
 async function baixarBruto18(url,timeoutMs){
   try{
-    const r=await axios.get(url,{responseType:'arraybuffer',timeout:timeoutMs||25000,maxContentLength:10*1024*1024,maxBodyLength:10*1024*1024,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'}});
+    const r=await axios.get(url,{responseType:'arraybuffer',timeout:timeoutMs||25000,maxContentLength:10*1024*1024,maxBodyLength:10*1024*1024,headers:rede.headersParaUrl(url)});
     const buf=Buffer.from(r.data);
     if(buf.length<5000) return null;
     const gif=buf.toString('ascii',0,4)==='GIF8';
@@ -164,22 +195,40 @@ const CATS_NEKOS_18=['lewd','neko','waifu','spank']; // so as vivas (2026-12-21)
 const TAGS_DANBOORU_18=['fellatio','anal','cowgirl_position','spanking','bondage','blindfold','cum','breasts','pussy','sex','yuri','masturbation','orgasm','riding','doggy_style','missionary','cunnilingus','paizuri','footjob','handjob'];
 const TERMOS_FOTO_18=['blowjob','boobs','pussy','ass','nude','amateur','milf','latina','ebony','asian','blonde','brunette','lesbian','threesome','creampie','cumshot','deepthroat','riding','doggy style','missionary','anal','oral','masturbation','orgasm','squirting','big tits','big ass','onlyfans','brazilian','redhead','tattoo','lingerie','shower','pool','beach nude','homemade','couple','wife','girlfriend','stepsister','teacher','nurse','maid','cosplay nude','hentai','anime nude'];
 function planosFoto18(catWaifu,estilo){
-  const planos=[];
-  for(const c of CATS_WAIFU_18) planos.push({fonte:'waifu/'+c,buscar:()=>waifuNsfw(c)});
-  for(const c of CATS_NEKOS_18) planos.push({fonte:'nekos/'+c,buscar:()=>nekosCategoria(c)});
-  for(const t of TAGS_DANBOORU_18) planos.push({fonte:'danbooru/'+t,danbooru:t});
+  // Ordem v2.19.7 (diagnostico real 2026-12-22): fontes que
+  // resolvem no celular primeiro (nekos/danbooru/konachan),
+  // poster do RedGifs depois, waifu.pics POR ULTIMO (DNS
+  // bloqueado na operadora dele; so ajuda onde resolve).
+  const fortes=[],poster=[],tardios=[];
+  for(const c of CATS_NEKOS_18) fortes.push({fonte:'nekos/'+c,buscar:()=>nekosCategoria(c)});
+  for(const t of TAGS_DANBOORU_18) fortes.push({fonte:'danbooru/'+t,danbooru:t});
+  for(const t of TAGS_DANBOORU_18) fortes.push({fonte:'konachan/'+t,konachan:t});
+  fortes.push({fonte:'nekosapi',buscar:()=>nekosApiFoto()});
   // Poster do RedGifs so se ele nao estiver no disjuntor: com a
   // API caida, plano de poster so fazia a cadeia esperar a toa.
-  if(!fonteFora('redgifs')) for(const t of TERMOS_FOTO_18) planos.push({fonte:'redgifs/'+t,termo:t});
-  // Poster do RedGifs e a fonte mais fraca (e a que cai): sempre
-  // por ultimo, senao as tentativas morrem nele e a foto nao sai.
-  planos.sort((a,b)=>(a.fonte.startsWith('redgifs')?1:0)-(b.fonte.startsWith('redgifs')?1:0));
-  const ordenados=embaralhar(planos);
+  if(!fonteFora('redgifs')) for(const t of TERMOS_FOTO_18) poster.push({fonte:'redgifs/'+t,termo:t});
+  for(const c of CATS_WAIFU_18) tardios.push({fonte:'waifu/'+c,buscar:()=>waifuNsfw(c)});
   if(catWaifu){
-    const i=ordenados.findIndex(x=>x.fonte==='waifu/'+catWaifu);
-    if(i>0){ const [x]=ordenados.splice(i,1); ordenados.unshift(x); }
+    const i=tardios.findIndex(x=>x.fonte==='waifu/'+catWaifu);
+    if(i>0){ const [x]=tardios.splice(i,1); tardios.unshift(x); }
   }
-  return ordenados;
+  // Intercala por fonte (nekos/danbooru/konachan/nekosapi):
+  // embaralhar tudo junto podia gastar as tentativas so em
+  // danbooru/konachan vazios e nunca chegar no nekos.
+  const porFonte={};
+  for(const p of embaralhar(fortes)){
+    const chave=p.fonte.split('/')[0];
+    (porFonte[chave]=porFonte[chave]||[]).push(p);
+  }
+  const intercalados=[];
+  let restam=true;
+  while(restam){
+    restam=false;
+    for(const chave of Object.keys(porFonte)){
+      if(porFonte[chave].length){ intercalados.push(porFonte[chave].shift()); restam=true; }
+    }
+  }
+  return [...intercalados,...embaralhar(poster),...tardios];
 }
 // Junta candidatas de várias fontes (sem repetir URL nem as do
 // histórico), pra quem chama tentar uma a uma até uma prestar.
@@ -192,8 +241,9 @@ async function fotos18Candidatas(catWaifu,limite,chaveHistorico,estilo){
     if(achadas.length>=(limite||8)||tentativas>=10) break;
     tentativas++;
     try{
-      if(plano.danbooru){
-        for(const foto of embaralhar(await danbooruFotos(plano.danbooru,10))){
+      if(plano.danbooru||plano.konachan){
+        const lista=plano.danbooru?await danbooruFotos(plano.danbooru,10):await konachanFotos(plano.konachan,10);
+        for(const foto of embaralhar(lista)){
           if(vistas.has(foto.url)||jaEnviado18(chave,foto.url)) continue;
           vistas.add(foto.url); achadas.push(foto);
           if(achadas.length>=(limite||8)) break;
@@ -232,7 +282,7 @@ async function foto18Reserva(catWaifu,chaveHistorico){
 // URL que devolve HTML/erro nunca vira imagem quebrada no chat.
 async function baixarFoto18(url,timeoutMs){
   try{
-    const r=await axios.get(url,{responseType:'arraybuffer',timeout:timeoutMs||15000,maxContentLength:12*1024*1024,maxBodyLength:12*1024*1024,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'}});
+    const r=await axios.get(url,{responseType:'arraybuffer',timeout:timeoutMs||15000,maxContentLength:12*1024*1024,maxBodyLength:12*1024*1024,headers:rede.headersParaUrl(url)});
     const buf=Buffer.from(r.data);
     if(buf.length<2500) return null; // capa pequena valida (assinatura confere abaixo)
     const esperado=Number(r.headers&&r.headers['content-length'])||0;
@@ -284,7 +334,7 @@ async function redgifsSearch(query,count){
 // gente so manda o video se ele estiver inteiro.
 async function baixarVideo(url){
   try{
-    const r=await axios.get(url,{responseType:'arraybuffer',timeout:25000,maxContentLength:32*1024*1024,maxBodyLength:32*1024*1024,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'}});
+    const r=await axios.get(url,{responseType:'arraybuffer',timeout:25000,maxContentLength:32*1024*1024,maxBodyLength:32*1024*1024,headers:rede.headersParaUrl(url)});
     const buf=Buffer.from(r.data);
     if(buf.length<2000) return null; // quem prova e o ffprobe na normalizacao
     const esperado=Number(r.headers&&r.headers['content-length'])||0;
@@ -404,7 +454,7 @@ async function epornerCandidatos(termo,nome,chaveHistorico){
   for(const busca of buscas){
     if(todos.length>=6) break;
     try{
-      const r=await axios.get(apis.get('eporner')+'/api/v2/video/search/',{params:{query:busca.query,per_page:30,page:busca.page,order:busca.order,format:'json'},timeout:12000,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'}});
+      const r=await axios.get(apis.get('eporner')+'/api/v2/video/search/',{params:{query:busca.query,per_page:30,page:busca.page,order:busca.order,format:'json'},timeout:12000,headers:{'User-Agent':rede.UA_NAVEGADOR}});
       fonteOk('eporner'); // respondeu: nao e fonte caida, mesmo se filtrar tudo
       for(const v of ((r.data&&r.data.videos)||[])){
         if(!v||!v.url||vistos.has(v.url)) continue;
@@ -442,7 +492,7 @@ async function redtubeCandidatos(termo,nome,chaveHistorico){
   const chave=chaveHistorico||('redtube:'+String(nome||termo).toLowerCase());
   if(fonteFora('redtube')){ console.log('⚠️ +18: RedTube no disjuntor, pulando.'); return []; }
   try{
-    const r=await axios.get(apis.get('redtube')+'/',{params:{data:'redtube.Videos.searchVideos',output:'json',search:nome||termo,page:1},timeout:12000,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'}});
+    const r=await axios.get(apis.get('redtube')+'/',{params:{data:'redtube.Videos.searchVideos',output:'json',search:nome||termo,page:1},timeout:12000,headers:{'User-Agent':rede.UA_NAVEGADOR}});
     fonteOk('redtube');
     const lista=((r.data&&r.data.videos)||[]).map(x=>x&&x.video).filter(Boolean);
     return lista.map(v=>{
@@ -707,18 +757,26 @@ function scoreGif18(g,mapa){
   }
   return nota;
 }
-// Foto de reserva SO da categoria do comando (danbooru da acao +
-// waifu/nekos da mesma categoria + poster do RedGifs dos termos).
+// Foto de reserva SO da categoria do comando (danbooru/konachan
+// da acao + nekos da mesma categoria + poster do RedGifs).
+// waifu.pics so entra se nada mais entregar (reserva tardia,
+// DNS bloqueado na operadora dele — v2.19.7).
 async function fotoReservaGif18(mapa,chaveHistorico){
   const candidatas=[];
   const tarefas=[];
-  if(mapa.danbooru) tarefas.push((async()=>{
-    for(const foto of embaralhar(await danbooruFotos(mapa.danbooru,10))){
-      if(!jaEnviado18(chaveHistorico,foto.url)) candidatas.push(foto);
-    }
-  })().catch(()=>{}));
+  if(mapa.danbooru){
+    tarefas.push((async()=>{
+      for(const foto of embaralhar(await danbooruFotos(mapa.danbooru,10))){
+        if(!jaEnviado18(chaveHistorico,foto.url)) candidatas.push(foto);
+      }
+    })().catch(()=>{}));
+    tarefas.push((async()=>{
+      for(const foto of embaralhar(await konachanFotos(mapa.danbooru,10))){
+        if(!jaEnviado18(chaveHistorico,foto.url)) candidatas.push(foto);
+      }
+    })().catch(()=>{}));
+  }
   const fontes=[];
-  if(mapa.waifu) fontes.push({fonte:'waifu/'+mapa.waifu,buscar:()=>waifuNsfw(mapa.waifu)});
   if(mapa.nekos) fontes.push({fonte:'nekos/'+mapa.nekos,buscar:()=>nekosCategoria(mapa.nekos)});
   fontes.push({fonte:'nekosapi',buscar:()=>nekosApiFoto()});
   for(const fonte of fontes){
@@ -728,6 +786,12 @@ async function fotoReservaGif18(mapa,chaveHistorico){
     })().catch(()=>{}));
   }
   await Promise.all(tarefas); // paralelo: fonte morta nao segura as outras
+  if(!candidatas.length&&mapa.waifu){
+    try{
+      const url=await waifuNsfw(mapa.waifu);
+      if(url&&!jaEnviado18(chaveHistorico,url)) candidatas.push({url,fonte:'waifu/'+mapa.waifu});
+    }catch(e){}
+  }
   if(!candidatas.length){
     for(const termo of mapa.termos){
       try{
@@ -795,13 +859,17 @@ async function enviarGif18(sock,msg,chave,texto,catWaifu,mentions){
       break;
     }
   }catch(e){ console.log('⚠️ +18: GIF do RedGifs nao entregou ('+(e&&e.message||e)+'), tentando reserva animada.'); }
-  // 2) Danbooru ANIMADO da acao (fonte nova v2.19.5): gif/mp4
-  // leve da tag, comprimido pra loop igual ao principal.
+  // 2) Animado da acao (Danbooru v2.19.5 + Konachan v2.19.7,
+  // em paralelo): gif/mp4 leve da tag, comprimido pra loop.
   if(!erroEntrega&&restante(deadline)>15000){
     try{
       const tag=mapa.danbooru||String((mapa.filtro||[])[0]||'sex').replace(/ /g,'_');
-      const animados=embaralhar(await comTimeout(danbooruAnimados(tag,6),15000,'buscar animado reserva').catch(()=>[]));
-      console.log('🔞 +18 gif "'+chave+'": Danbooru animado '+animados.length+' candidato(s) ('+tag+').');
+      const [doDanbooru,doKonachan]=await Promise.all([
+        comTimeout(danbooruAnimados(tag,6),15000,'buscar animado reserva').catch(()=>[]),
+        comTimeout(konachanAnimados(tag,6),15000,'buscar animado reserva').catch(()=>[]),
+      ]);
+      const animados=embaralhar([...(doDanbooru||[]),...(doKonachan||[])]);
+      console.log('🔞 +18 gif "'+chave+'": animado reserva '+animados.length+' candidato(s) ('+tag+').');
       let tentativas=0;
       for(const cand of animados){
         if(tentativas>=3||restante(deadline)<12000) break;
@@ -835,4 +903,4 @@ async function enviarGif18(sock,msg,chave,texto,catWaifu,mentions){
   await sock.sendMessage(msg.key.remoteJid,{text:cab+texto+'\n\n⚠️ O GIF não carregou — causa provável: '+causa18()+'.',...(mentions&&mentions.length?{mentions}:{})},{quoted:msg});
   return 'texto';
 }
-module.exports={waifuNsfw,nekosLewd,nekosCategoria,danbooruFotos,danbooruAnimados,nekosApiFoto,baixarBruto18,epornerCandidatos,redtubeCandidatos,pontuarNome18,epornerCombina,scoreGif18,foto18Reserva,fotos18Candidatas,baixarFoto18,redgifsSearch,epornerBuscar,destinoPV,responderPV,entregarPV,avisarFalhaPV,modoMidia18,setModoMidia18,baixarVideo,redgifsVideoValido,enviarGif18,enviarVideo18,registrarHistorico18,jaEnviado18,ordenarCandidatosVideo,embaralhar,hashCurto,TERMOS_FOTO_18,MAPA_GIF18};
+module.exports={waifuNsfw,nekosLewd,nekosCategoria,danbooruFotos,danbooruAnimados,konachanFotos,konachanAnimados,nekosApiFoto,baixarBruto18,epornerCandidatos,redtubeCandidatos,pontuarNome18,epornerCombina,scoreGif18,foto18Reserva,fotos18Candidatas,baixarFoto18,redgifsSearch,epornerBuscar,destinoPV,responderPV,entregarPV,avisarFalhaPV,modoMidia18,setModoMidia18,baixarVideo,redgifsVideoValido,enviarGif18,enviarVideo18,registrarHistorico18,jaEnviado18,ordenarCandidatosVideo,embaralhar,hashCurto,TERMOS_FOTO_18,MAPA_GIF18};
