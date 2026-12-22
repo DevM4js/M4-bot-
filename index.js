@@ -521,6 +521,15 @@ async function start(){
       try{ if(await require('./utils/eleicao').processarVotoNumero(sock,msg,body)) return; }
       catch(e){ console.log('Erro voto eleicao:',e.message); }
     }
+    // Gartic: com rodada ativa no grupo, a resposta sem prefixo
+    // conta como chute. Antes do aluguel (a rodada só abre por
+    // comando, que ja passou pelo aluguel) e sem flood: chute
+    // errado nao responde nada.
+    if(!ehComando && !msg.key.fromMe){
+      try{ const g=require('./utils/gartic');
+        if(g.temRodada(jid) && await g.processarChute(sock,msg,body)) return;
+      }catch(e){ console.log('Erro gartic:',e.message); }
+    }
     // Desafio de pênalti PVP: o desafiado responde "sim"/"não" sem
     // prefixo. Antes do aluguel, senao em grupo sem aluguel o
     // aceite era barrado em silencio e o jogo nunca comecava.

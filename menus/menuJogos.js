@@ -468,6 +468,7 @@ ${p}ditado
 ${p}vogais
 ${p}consoantes
 ${p}desenhoemoji
+${p}gartic
 ${p}primeiraletra
 ${p}ultimaletra
 ${p}categorias
