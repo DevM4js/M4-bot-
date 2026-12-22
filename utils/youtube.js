@@ -116,7 +116,7 @@ function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
     const limpar = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} };
     const saida = path.join(dir, 'midia.%(ext)s');
     const args = ['--no-playlist', '--no-warnings', '--newline',
-      '--socket-timeout', '15', '--retries', '3', '--fragment-retries', '3',
+      '--force-ipv4', '--socket-timeout', '15', '--retries', '3', '--fragment-retries', '3',
       '--concurrent-fragments', '4', '--continue',
       '--max-filesize', String(limite),
       '--merge-output-format', 'mp4',
@@ -438,7 +438,7 @@ function infoMidia(url) {
     if (!url || !/^https?:\/\//i.test(String(url).trim())) return resolve(null);
     const alvo = ehInstagram(url) ? normalizarUrlInstagram(url) : String(url).trim();
     try {
-      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--socket-timeout', '8',
+      execFile('yt-dlp', ['--no-playlist', '--no-warnings', '--force-ipv4', '--socket-timeout', '8',
         '--skip-download', '-J',
         ...(ehInstagram(url) ? [] : ['--user-agent', UA]), '--', alvo],
         { timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
@@ -464,7 +464,7 @@ function buscarYoutube(consulta, limite) {
     const q = String(consulta || '').trim();
     if (!q) return resolve([]);
     try {
-      execFile('yt-dlp', ['--no-warnings', '--socket-timeout', '15', '--flat-playlist',
+      execFile('yt-dlp', ['--no-warnings', '--force-ipv4', '--socket-timeout', '15', '--flat-playlist',
         '-J', '--user-agent', UA, '--', 'ytsearch' + (limite || 5) + ':' + q],
         { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
           try {

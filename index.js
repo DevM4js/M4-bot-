@@ -23,7 +23,10 @@ const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBa
 const config=require('./config');
 // v2.18.50: prazo padrao pra TODA chamada de API sem timeout
 // proprio — fonte morta nao segura comando pra sempre.
-try{ require('axios').defaults.timeout=15000; }catch(e){}
+// v2.19.6: 20s (celular em rede movel) + resiliencia de rede
+// (IPv4 primeiro, retry curto) — tudo de API parando junto
+// era padrao de DNS/IPv6 do aparelho, nao de uma fonte so.
+try{ const ax=require('axios'); ax.defaults.timeout=20000; require('./utils/rede').instalarResiliencia(ax); }catch(e){}
 const {aplicarNomeEmConteudo}=require('./utils/header');
 const {comRitmo}=require('./utils/ritmo');
 const terminal=require('./utils/terminal');

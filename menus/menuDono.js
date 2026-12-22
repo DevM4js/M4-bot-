@@ -64,6 +64,7 @@ ${p}ftmenu
 ${p}resetrank
 ${p}gerarlid
 ${p}apis
+${p}diagnosticoapi
 ${p}mudarapi
 ${p}antipv
 ${p}atualizar
