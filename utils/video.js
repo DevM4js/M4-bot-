@@ -22,17 +22,81 @@ const LIMITE_AUDIO_BYTES = 16 * 1024 * 1024;
 let ffmpegOK = null;
 let ffprobeOK = null;
 
+// v2.19.9 (host): antes de concluir "não tem", utils/binarios
+// baixa ffmpeg/ffprobe pra database/bin se a host não tiver.
+// Cache só depois dessa preparação (senão o primeiro "não tem"
+// ficava grudado pra sempre mesmo após baixar).
 async function temFfmpeg() {
   if (ffmpegOK !== null) return ffmpegOK;
-  try { await execFileAsync('ffmpeg', ['-version'], { timeout: 5000 }); ffmpegOK = true; }
+  try { ffmpegOK = await require('./binarios').garantirBinario('ffmpeg'); }
   catch (e) { ffmpegOK = false; }
   return ffmpegOK;
 }
 async function temFfprobe() {
   if (ffprobeOK !== null) return ffprobeOK;
-  try { await execFileAsync('ffprobe', ['-version'], { timeout: 5000 }); ffprobeOK = true; }
+  try { ffprobeOK = await require('./binarios').garantirBinario('ffprobe'); }
   catch (e) { ffprobeOK = false; }
   return ffprobeOK;
+}
+
+// Validação MP4/M4A em JS puro (sem ffprobe): lê o moov, a
+// duração do mvhd e os codecs (avc1=H.264, mp4a=AAC). É o piso
+// garantido na host sem ffmpeg: arquivo já compatível (m4a do
+// $play, MP4 do RedGifs) sai validado em vez de ser descartado
+// só porque faltou o ffprobe. Não substitui o ffprobe quando
+// ele existe — lá a prova continua completa.
+function probeMp4Js(buf) {
+  try {
+    if (!Buffer.isBuffer(buf) || buf.length < 512) return null;
+    if (buf.toString('ascii', 4, 8) !== 'ftyp') return null;
+    let moov = null;
+    let off = 0;
+    while (off + 8 <= buf.length) {
+      let tam = buf.readUInt32BE(off);
+      const tipo = buf.toString('ascii', off + 4, off + 8);
+      if (tam === 1) { tam = Number(buf.readBigUInt64BE(off + 8)); }
+      if (tam < 8 || off + tam > buf.length + 8) break;
+      if (tipo === 'moov') { moov = buf.subarray(off, Math.min(buf.length, off + tam)); break; }
+      off += tam;
+    }
+    if (!moov) return null;
+    let duracao = 0;
+    const iMvhd = moov.indexOf(Buffer.from('mvhd'));
+    if (iMvhd >= 0) {
+      const versao = moov[iMvhd + 4];
+      if (versao === 1 && iMvhd + 32 <= moov.length) {
+        const escala = moov.readUInt32BE(iMvhd + 24);
+        const dur = Number(moov.readBigUInt64BE(iMvhd + 28));
+        if (escala > 0) duracao = dur / escala;
+      } else if (versao === 0 && iMvhd + 24 <= moov.length) {
+        const escala = moov.readUInt32BE(iMvhd + 16);
+        const dur = moov.readUInt32BE(iMvhd + 20);
+        if (escala > 0) duracao = dur / escala;
+      }
+    }
+    const temAvc1 = moov.includes(Buffer.from('avc1'));
+    const temMp4a = moov.includes(Buffer.from('mp4a'));
+    if (!(duracao > 0) || (!temAvc1 && !temMp4a)) return null;
+    // Dimensões do tkhd (largura/altura em 16.16 no fim da caixa).
+    let largura = 0, altura = 0;
+    const iTkhd = moov.indexOf(Buffer.from('tkhd'));
+    if (iTkhd >= 0 && iTkhd >= 4) {
+      const tamTkhd = moov.readUInt32BE(iTkhd - 4);
+      const fim = iTkhd - 4 + tamTkhd;
+      if (tamTkhd >= 92 && fim <= moov.length) {
+        largura = moov.readUInt32BE(fim - 8) >> 16;
+        altura = moov.readUInt32BE(fim - 4) >> 16;
+      }
+    }
+    const streams = [];
+    if (temAvc1) streams.push({ codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p', width: largura || 720, height: altura || 1280, duration: duracao });
+    if (temMp4a) streams.push({ codec_type: 'audio', codec_name: 'aac', duration: duracao });
+    return {
+      duracao, formato: 'mov,mp4,m4a', tamanho: buf.length, streams, viaJs: true,
+      video: streams.find(x => x.codec_type === 'video') || null,
+      audio: streams.find(x => x.codec_type === 'audio') || null,
+    };
+  } catch (e) { return null; }
 }
 
 function extensaoProvavel(buf) {
@@ -47,7 +111,9 @@ function extensaoProvavel(buf) {
 }
 
 async function probeArquivo(arquivo, timeoutMs) {
-  if (!(await temFfprobe())) return null;
+  if (!(await temFfprobe())) {
+    try { return probeMp4Js(fs.readFileSync(arquivo)); } catch (e) { return null; }
+  }
   try {
     const { stdout } = await execFileAsync('ffprobe', [
       '-v', 'error', '-show_entries',
@@ -71,6 +137,7 @@ async function probeArquivo(arquivo, timeoutMs) {
 
 async function probeBuffer(buf, timeoutMs) {
   if (!Buffer.isBuffer(buf) || buf.length < 512) return null;
+  if (!(await temFfprobe())) return probeMp4Js(buf);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4probe-'));
   try {
     const arquivo = path.join(dir, 'midia.' + extensaoProvavel(buf));
@@ -121,7 +188,7 @@ async function validarAudioWhatsapp(buf, opcoes = {}) {
 // duração real. É isso que mata o áudio 0:00 do $play.
 async function normalizarAudioWhatsapp(buf, opcoes = {}) {
   if (!Buffer.isBuffer(buf) || buf.length < 4096) return null;
-  if (!(await temFfmpeg()) || !(await temFfprobe())) {
+  if (!(await temFfmpeg())) {
     const info = await validarAudioWhatsapp(buf, opcoes).catch(() => null);
     return info ? { buf, ...info } : null;
   }
@@ -203,7 +270,7 @@ async function converterVideo(entrada, saida, alturaMax, info, crf, timeoutMs) {
 // devolve null — nunca o original que o WhatsApp pode recusar.
 async function normalizarVideoWhatsappInfo(buf, timeoutMs) {
   if (!Buffer.isBuffer(buf) || buf.length < 10000) return null;
-  if (!(await temFfmpeg()) || !(await temFfprobe())) {
+  if (!(await temFfmpeg())) {
     const info = await validarVideoWhatsapp(buf).catch(() => null);
     return info ? { buf, ...info } : null;
   }
@@ -269,7 +336,7 @@ async function passadaGif(entrada, saida, larguraMax, fps, segundos, crf, maxrat
 }
 async function comprimirGifMp4(buf, timeoutMs) {
   if (!Buffer.isBuffer(buf) || buf.length < 1000) return null;
-  if (!(await temFfmpeg()) || !(await temFfprobe())) return null;
+  if (!(await temFfmpeg())) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm4gif-'));
   try {
     const entrada = path.join(dir, 'in.' + extensaoProvavel(buf));
@@ -373,6 +440,6 @@ async function baixarENormalizar(url, timeoutMs, referer, opcoes = {}) {
 module.exports = {
   normalizarVideoWhatsapp, normalizarVideoWhatsappInfo,
   normalizarAudioWhatsapp, validarVideoWhatsapp, validarAudioWhatsapp,
-  probeBuffer, baixarENormalizar, comprimirGifMp4, temFfmpeg, temFfprobe,
+  probeBuffer, probeMp4Js, baixarENormalizar, comprimirGifMp4, temFfmpeg, temFfprobe,
   LIMITE_BYTES, LIMITE_GIF_BYTES, LIMITE_AUDIO_BYTES,
 };

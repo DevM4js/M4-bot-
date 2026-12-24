@@ -12,14 +12,15 @@ npm install --no-audit --no-fund --no-optional
 # ffmpeg: necessario para figurinhas ($s) e para o GIF das interacoes
 # abrir de verdade (o bot converte o GIF para MP4 com ele).
 # No Termux instala com pkg; se falhar, segue sem ele (o bot avisa).
-if command -v ffmpeg >/dev/null 2>&1; then echo "✅ ffmpeg ja instalado."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando ffmpeg (figurinhas e GIFs)..."; pkg install ffmpeg -y || echo "⚠️ Nao consegui instalar o ffmpeg agora."; else echo "⚠️ ffmpeg nao encontrado."; fi
+if command -v ffmpeg >/dev/null 2>&1; then echo "✅ ffmpeg ja instalado."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando ffmpeg (figurinhas e GIFs)..."; pkg install ffmpeg -y || echo "⚠️ Nao consegui instalar o ffmpeg agora."; else echo "Host sem pkg: o bot baixa ffmpeg/ffprobe locais na primeira ligacao (database/bin)."; fi
 # yt-dlp: baixa o audio/video do YouTube ($play, $playvideo, $mp3, $youtube).
 # No Termux instala com pkg; se falhar, o bot usa o plano B (@distube/ytdl-core).
-if command -v yt-dlp >/dev/null 2>&1; then echo "yt-dlp ja instalado, conferindo atualizacao..."; if command -v pkg >/dev/null 2>&1; then pkg install yt-dlp -y >/dev/null 2>&1 || true; fi; echo "✅ yt-dlp pronto."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando yt-dlp (para o \$play baixar musica)..."; pkg install yt-dlp -y || echo "⚠️ Nao consegui instalar o yt-dlp agora."; else echo "⚠️ yt-dlp nao encontrado."; fi
+if command -v yt-dlp >/dev/null 2>&1; then echo "yt-dlp ja instalado, conferindo atualizacao..."; if command -v pkg >/dev/null 2>&1; then pkg install yt-dlp -y >/dev/null 2>&1 || true; fi; echo "✅ yt-dlp pronto."; elif command -v pkg >/dev/null 2>&1; then echo "Instalando yt-dlp (para o \$play baixar musica)..."; pkg install yt-dlp -y || echo "⚠️ Nao consegui instalar o yt-dlp agora."; else echo "Host sem pkg: o bot baixa o yt-dlp local na primeira ligacao (database/bin)."; fi
 echo "Testando comandos (npm test)..."
 npm test
 echo ""
-echo "🔎 Conferindo ffmpeg e yt-dlp..."
+echo "🔎 Conferindo ffmpeg, ffprobe e yt-dlp (baixa local se faltar na host)..."
+node utils/binarios.js || true
 if ffmpeg -version >/dev/null 2>&1; then
   echo "✅ ffmpeg OK: figurinhas e GIFs das interacoes vao funcionar."
 else

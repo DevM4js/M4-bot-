@@ -60,12 +60,16 @@ function classificarErro(texto) {
   // Post só de foto/carrossel de fotos: não é link morto, é que
   // não tem vídeo pra baixar (foto o Instagram não entrega sem login).
   if (/no video in this post|no video formats|there is no video/.test(t)) return 'foto';
+  // Host com IP de datacenter: YouTube pede "prove que não é robô".
+  // Não é link privado — outra fonte/cliente pode passar, então
+  // motivo próprio e a cascata NÃO para nele.
+  if (/sign in to confirm|not a bot|confirm you.?re not|http error 403|403: forbidden/.test(t)) return 'botcheck';
   if (/private|login required|sign in|logged-in|empty media response|cookies|age.?restrict|members.only|not available in your country|geo/.test(t)) return 'privado';
   if (/unavailable|not found|404|removed|deleted|unsupported url|invalid url|does not exist/.test(t)) return 'link';
   if (/timed out|timeout|connection reset|network|temporary failure|econnreset|etimedout|unable to download|http error 5\d\d|429|rate.?limit/.test(t)) return 'rede';
   return 'fonte';
 }
-const PRIORIDADE = { link: 5, privado: 5, foto: 5, grande: 4, formato: 3, lento: 2, travou: 2, rede: 1, fonte: 0 };
+const PRIORIDADE = { link: 5, privado: 5, foto: 5, grande: 4, formato: 3, botcheck: 2, lento: 2, travou: 2, rede: 1, fonte: 0 };
 function piorMotivo(a, b) {
   if (!a) return b || 'fonte';
   if (!b) return a;
@@ -107,7 +111,11 @@ function bytesNaPasta(dir) {
 // - juntando (ffmpeg mesclando): prazo próprio de 2min.
 // - teto total: tetoMs, mesmo baixando (arquivo gigante/rede
 //   fraca demais) — motivo 'lento', com aviso de andamento antes.
-function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
+async function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
+  // Host sem yt-dlp: baixa uma vez pra database/bin (Termux usa
+  // o do sistema e não baixa nada). Sem isso $play só tinha o
+  // plano B fraco na host.
+  try { await require('./binarios').garantirBinario('yt-dlp'); } catch (e) {}
   const tetoMs = opcoes.tetoMs || TETO_VIDEO_MS;
   return new Promise((resolve) => {
     let dir = null;
@@ -115,7 +123,9 @@ function rodarYtDlp(url, formato, limite, extras, opcoes = {}) {
     catch (e) { return resolve({ erro: 'fonte' }); }
     const limpar = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} };
     const saida = path.join(dir, 'midia.%(ext)s');
+    const ffmpegLocal = path.join(__dirname, '..', 'database', 'bin', 'ffmpeg');
     const args = ['--no-playlist', '--no-warnings', '--newline',
+      ...(fs.existsSync(ffmpegLocal) ? ['--ffmpeg-location', ffmpegLocal] : []),
       '--force-ipv4', '--socket-timeout', '15', '--retries', '3', '--fragment-retries', '3',
       '--concurrent-fragments', '4', '--continue',
       '--max-filesize', String(limite),
@@ -252,7 +262,8 @@ function coletar(stream, limite, opcoes = {}) {
 }
 
 // Junta vídeo e áudio separados num mp4 só, com ffmpeg (sem recodificar).
-function juntarComFfmpeg(bufVideo, bufAudio, limite) {
+async function juntarComFfmpeg(bufVideo, bufAudio, limite) {
+  try { await require('./binarios').garantirBinario('ffmpeg'); } catch (e) {}
   return new Promise((resolve) => {
     let dir = null;
     const limpar = () => { try { if (dir) fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} };
@@ -392,13 +403,20 @@ async function baixarAudioInfo(url, opcoes = {}) {
   if (doCache) return doCache;
   const leve = 'bestaudio[ext=m4a][abr>=96][abr<=160]/bestaudio[ext=m4a]/bestaudio[abr>=96]/bestaudio';
   const relogios = { ...opcoes, tetoMs: TETO_AUDIO_MS };
+  // Host com IP de datacenter toma botcheck num cliente e às
+  // vezes passa em outro (tv/web_safari/mweb têm outra cara).
+  // Tentativa de cliente tem resolução curta: botcheck falha
+  // rápido, não precisa esperar 45s por cliente.
+  const relogioCliente = { ...relogios, resolucaoMs: 25000 };
   return cascata([
     () => rodarYtDlp(url, leve, LIMITE_AUDIO, null, relogios),
     () => rodarYtDlp(url, leve, LIMITE_AUDIO,
-      ['--extractor-args', 'youtube:player_client=android,web'], relogios),
+      ['--extractor-args', 'youtube:player_client=android,web'], relogioCliente),
+    () => rodarYtDlp(url, leve, LIMITE_AUDIO,
+      ['--extractor-args', 'youtube:player_client=tv,web_safari'], relogioCliente),
     () => viaYtdlCore(url, 'audio', LIMITE_AUDIO, relogios),
     () => rodarYtDlp(url, leve, LIMITE_AUDIO,
-      ['--extractor-args', 'youtube:player_client=ios,web'], relogios),
+      ['--extractor-args', 'youtube:player_client=ios,mweb'], relogioCliente),
   ], opcoes, async (r) => {
     const pronto = await normalizarAudioWhatsapp(r.buf, { timeoutMs: 60000 });
     if (pronto) gravarCache(url, pronto);
@@ -433,7 +451,8 @@ async function baixarVideo(url, opcoes) {
 
 // Dados do link (título, duração, autor, capa) sem baixar a mídia.
 // Roda em paralelo ao download; falhou/demorou, legenda simples.
-function infoMidia(url) {
+async function infoMidia(url) {
+  try { await require('./binarios').garantirBinario('yt-dlp'); } catch (e) {}
   return new Promise((resolve) => {
     if (!url || !/^https?:\/\//i.test(String(url).trim())) return resolve(null);
     const alvo = ehInstagram(url) ? normalizarUrlInstagram(url) : String(url).trim();
@@ -459,7 +478,8 @@ function infoMidia(url) {
   });
 }
 // Busca no YouTube pelo próprio yt-dlp (reserva do yt-search).
-function buscarYoutube(consulta, limite) {
+async function buscarYoutube(consulta, limite) {
+  try { await require('./binarios').garantirBinario('yt-dlp'); } catch (e) {}
   return new Promise((resolve) => {
     const q = String(consulta || '').trim();
     if (!q) return resolve([]);
@@ -535,4 +555,84 @@ async function baixarGenerico(url, opcoes = {}) {
       return null;
     });
 }
-module.exports = { baixarAudio, baixarAudioInfo, baixarVideo, baixarVideoInfo, baixarGenerico, infoMidia, buscarYoutube, fmtDuracao, urlValida, classificarErro, ehInstagram, normalizarUrlInstagram };
+// ── Reserva SoundCloud (v2.19.10) ─────────────────────────────
+// Na host (IP de datacenter) o YouTube barra com botcheck em
+// todos os clientes às vezes. Piped/Invidious testados ao vivo
+// em 2026-12-24 estavam mortos/desativados e o Cobalt oficial
+// exige Turnstile; SoundCloud via yt-dlp (scsearch) respondeu e
+// entregou áudio completo validado. Então: YouTube primeiro
+// (Termux não muda), SoundCloud só quando o YouTube falha.
+async function buscarSoundCloud(consulta, limite) {
+  try { await require('./binarios').garantirBinario('yt-dlp'); } catch (e) {}
+  return new Promise((resolve) => {
+    const q = String(consulta || '').trim();
+    if (!q) return resolve([]);
+    try {
+      execFile('yt-dlp', ['--no-warnings', '--force-ipv4', '--socket-timeout', '15', '--flat-playlist',
+        '-J', '--', 'scsearch' + (limite || 5) + ':' + q],
+        { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+          try {
+            if (err || !stdout) return resolve([]);
+            const d = JSON.parse(stdout);
+            const entradas = (d.entries || []).filter(e => e && (e.webpage_url || e.url));
+            resolve(entradas.map(e => ({
+              title: e.title || 'Música',
+              url: e.webpage_url || e.url,
+              duration: Number(e.duration) || 0,
+              timestamp: e.duration ? fmtDuracao(e.duration) : '',
+              views: e.view_count || 0,
+              author: { name: e.uploader || '' },
+              thumbnail: (e.thumbnails && e.thumbnails.length)
+                ? e.thumbnails[e.thumbnails.length - 1].url : '',
+              fonte: 'SoundCloud',
+            })));
+          } catch (ex) { resolve([]); }
+        });
+    } catch (e) { resolve([]); }
+  });
+}
+const semAcento = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Baixa a mesma música do SoundCloud: pontua título parecido e
+// duração de música (30s–15min), tenta até 3, valida igual.
+async function baixarAudioSoundCloud(consulta, opcoes = {}) {
+  const achados = await buscarSoundCloud(consulta, 5);
+  const termos = semAcento(consulta).split(/[^a-z0-9]+/).filter(t => t.length > 2);
+  const candidatos = achados
+    .filter(c => !c.duration || (c.duration >= 30 && c.duration <= 900))
+    .map(c => ({
+      ...c,
+      pontos: termos.filter(t => semAcento(c.title).includes(t)).length,
+    }))
+    .sort((a, b) => b.pontos - a.pontos)
+    .slice(0, 3);
+  for (const c of candidatos) {
+    const audio = await baixarGenerico(c.url, { ...opcoes, modo: 'audio' }).catch(() => null);
+    if (audio && audio.buf && audio.segundos >= 30) {
+      return { audio, faixa: c };
+    }
+    console.log('⚠️ $play: SoundCloud sem áudio válido, tentando o próximo.');
+  }
+  return null;
+}
+// Título de link do YouTube sem baixar: oEmbed oficial responde
+// mesmo quando o download toma botcheck (testado ao vivo). É o
+// que permite procurar a mesma música no SoundCloud.
+async function tituloOembed(url) {
+  try {
+    const https = require('https');
+    const alvo = 'https://www.youtube.com/oembed?url=' + encodeURIComponent(url) + '&format=json';
+    const dados = await new Promise((resolve) => {
+      const req = https.get(alvo, { timeout: 12000, family: 4 }, (res) => {
+        let corpo = '';
+        res.on('data', (c) => { corpo += c; if (corpo.length > 65536) req.destroy(); });
+        res.on('end', () => resolve(res.statusCode === 200 ? corpo : null));
+      });
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.on('error', () => resolve(null));
+    });
+    if (!dados) return null;
+    const d = JSON.parse(dados);
+    return d && d.title ? { titulo: d.title, autor: d.author_name || '', thumbnail: d.thumbnail_url || '' } : null;
+  } catch (e) { return null; }
+}
+module.exports = { baixarAudio, baixarAudioInfo, baixarVideo, baixarVideoInfo, baixarGenerico, infoMidia, buscarYoutube, buscarSoundCloud, baixarAudioSoundCloud, tituloOembed, fmtDuracao, urlValida, classificarErro, ehInstagram, normalizarUrlInstagram };

@@ -81,18 +81,14 @@ function registrarLogMensagem(sock,msg,jid,body,prefix){
 // download de musica/video falham. Nao trava o bot, so avisa com o
 // comando exato de instalacao no Termux.
 (async()=>{
-  const { execFile }=require('child_process');
-  // Executa o proprio binario (nunca `which`, que nem sempre existe no
-  // Termux). Atencao: ffmpeg usa -version (1 traco); --version da erro
-  // mesmo com ele instalado. yt-dlp usa --version.
-  const checar=(cmd,args)=>new Promise(res=>execFile(cmd,args,{timeout:10000},(e,stdout,stderr)=>{
-    const saida=String(stdout||'')+String(stderr||'');
-    if(/version/i.test(saida)||/^\d{4}\.\d{2}/.test(saida.trim())) return res(true);
-    res(!e);
-  }));
-  const [temFfmpeg,temYtdlp]=await Promise.all([checar('ffmpeg',['-version']),checar('yt-dlp',['--version'])]);
-  if(!temFfmpeg) terminal.logAviso('ffmpeg NAO encontrado: figurinha e conversao de video nao vao funcionar. No Termux: pkg install ffmpeg -y');
-  if(!temYtdlp) terminal.logAviso('yt-dlp NAO encontrado: $play/$baixar podem falhar ou ficar lentos. No Termux: pkg install yt-dlp -y');
+  // v2.19.9 (host): Termux ja tem ffmpeg/yt-dlp do pkg; host
+  // Pterodactyl nao tem nada alem de Node. prepararBinarios usa
+  // o do sistema quando existe e baixa uma vez pra database/bin
+  // quando falta (sem apt/pkg, sem travar a ligacao).
+  const e=await require('./utils/binarios').prepararBinarios();
+  if(!e.ffmpeg) terminal.logAviso('ffmpeg NAO encontrado: figurinha e conversao de video podem falhar. No Termux: pkg install ffmpeg -y');
+  if(!e['yt-dlp']) terminal.logAviso('yt-dlp NAO encontrado: $play/$baixar podem falhar ou ficar lentos. No Termux: pkg install yt-dlp -y');
+  if(e.ffmpeg&&e['yt-dlp']) terminal.logAviso('Motor de midia pronto: ffmpeg + yt-dlp ('+(e.origem['yt-dlp']||'sistema')+').');
 })().catch(()=>{});
 
 // Reconexao estilo M4 BOT: guarda contra reconexao duplicada, maximo 10

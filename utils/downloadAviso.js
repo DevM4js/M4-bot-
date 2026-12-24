@@ -23,6 +23,8 @@ function textoErroDownload(motivo) {
       return 'Tava baixando, mas a rede tá fraca e ia demorar demais 😅 Tenta de novo no Wi-Fi ou um vídeo mais curto.';
     case 'rede':
       return 'A rede falhou no meio do download 😅 Tenta de novo daqui a pouco.';
+    case 'botcheck':
+      return 'O site barrou o download pedindo pra provar que não é robô 😅 Isso acontece mais em host/servidor. Tenta de novo ou manda outro link.';
     case 'formato':
       return 'Baixou, mas o arquivo veio num formato que o WhatsApp não toca 😅 Tenta outro link.';
     default:

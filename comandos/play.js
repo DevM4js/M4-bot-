@@ -3,7 +3,7 @@
 const { responder } = require('../utils/header');
 const vida = require('../utils/vida');
 const yts = require('yt-search');
-const { baixarAudioInfo, infoMidia, buscarYoutube, fmtDuracao, urlValida } = require('../utils/youtube');
+const { baixarAudioInfo, baixarAudioSoundCloud, tituloOembed, infoMidia, buscarYoutube, fmtDuracao, urlValida } = require('../utils/youtube');
 const { acompanharDownload, textoErroDownload } = require('../utils/downloadAviso');
 // v2.18.50: cache da busca (mesma musica pedida de novo nao
 // espera a busca outra vez; o audio em si ja tinha cache).
@@ -22,13 +22,27 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
       // link como se fosse nome de música.
       if (urlValida(q)) {
         const link = q.split(/\s+/)[0];
-        const [audio, info] = await Promise.all([
+        let [audio, info] = await Promise.all([
           baixarAudioInfo(link, aviso.opcoes).catch(() => null),
           infoMidia(link).catch(() => null),
         ]);
+        // YouTube barrou (botcheck de host): pega o título pelo
+        // oEmbed e procura a mesma música no SoundCloud.
+        let fonte = 'YouTube';
+        if (!audio) {
+          const oe = await tituloOembed(link).catch(() => null);
+          if (oe && oe.titulo) {
+            const reserva = await baixarAudioSoundCloud(oe.titulo, aviso.opcoes).catch(() => null);
+            if (reserva) {
+              audio = reserva.audio;
+              fonte = 'SoundCloud';
+              info = { titulo: reserva.faixa.title, autor: reserva.faixa.author.name, thumbnail: reserva.faixa.thumbnail || oe.thumbnail };
+            }
+          }
+        }
         if (!audio) throw new Error('audio nao baixou');
         const titulo = (info && info.titulo) || 'Música';
-        const capa = `🎵 BOT PLAY\n${vida.SEP}\n👤 • USUARIO: ${msg.pushName || 'Você'}\n🎵 • TITULO: ${titulo}\n⏱️ • DURACAO: ${fmtDuracao(audio.segundos)}\n📺 • CANAL: ${(info && info.autor) || '?'}\n🔗 • LINK: ${link}\n${vida.SEP}\n${vida.agradecimentoMusica()}`;
+        const capa = `🎵 BOT PLAY\n${vida.SEP}\n👤 • USUARIO: ${msg.pushName || 'Você'}\n🎵 • TITULO: ${titulo}\n⏱️ • DURACAO: ${fmtDuracao(audio.segundos)}\n📺 • CANAL: ${(info && info.autor) || '?'}\n🎧 • FONTE: ${fonte}\n🔗 • LINK: ${link}\n${vida.SEP}\n${vida.agradecimentoMusica()}`;
         try {
           if (info && info.thumbnail) await sock.sendMessage(msg.key.remoteJid, { image: { url: info.thumbnail }, caption: capa }, { quoted: msg });
           else await responder(sock, msg.key.remoteJid, msg, capa);
@@ -66,10 +80,16 @@ module.exports = { name: 'play', aliases: ['musica','ytmp3','playmp3'], descript
         if (audio && audio.buf && audio.segundos >= 1) { v = c; break; }
         console.log('⚠️ $play: resultado sem áudio válido, tentando o próximo da busca.');
       }
+      // YouTube falhou em todos (botcheck da host): mesma
+      // música pelo SoundCloud antes de desistir.
+      if (!v || !audio) {
+        const reserva = await baixarAudioSoundCloud(q, aviso.opcoes).catch(() => null);
+        if (reserva) { audio = reserva.audio; v = reserva.faixa; }
+      }
       if (!v || !audio) throw new Error('nenhum audio valido');
       const usuario = msg.pushName || 'Você';
       const desc = (v.description || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-      const capa = `🎵 BOT PLAY\n${vida.SEP}\n👤 • USUARIO: ${usuario}\n🎵 • TITULO: ${v.title}\n⏱️ • DURACAO: ${v.timestamp || '?'}\n👁️ • VIEWS: ${fmtViews(v.views)} visualizações\n📺 • CANAL: ${(v.author && v.author.name) || '?'}\n🔗 • LINK: ${v.url}\n📝 • DESCRICAO: ${desc || 'Sem descrição.'}\n${vida.SEP}\n${vida.agradecimentoMusica()}`;
+      const capa = `🎵 BOT PLAY\n${vida.SEP}\n👤 • USUARIO: ${usuario}\n🎵 • TITULO: ${v.title}\n⏱️ • DURACAO: ${v.timestamp || '?'}\n👁️ • VIEWS: ${fmtViews(v.views)} visualizações\n📺 • CANAL: ${(v.author && v.author.name) || '?'}\n🎧 • FONTE: ${v.fonte || 'YouTube'}\n🔗 • LINK: ${v.url}\n📝 • DESCRICAO: ${desc || 'Sem descrição.'}\n${vida.SEP}\n${vida.agradecimentoMusica()}`;
       const thumb = v.thumbnail || v.image || null;
       try {
         if (thumb) await sock.sendMessage(msg.key.remoteJid, { image: { url: thumb }, caption: capa }, { quoted: msg });

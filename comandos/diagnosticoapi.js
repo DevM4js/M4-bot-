@@ -5,7 +5,6 @@
 // e responde painel ✅/❌ com tempo e causa simples. Serve pra
 // provar se "todas as APIs caiu" é rede/DNS do aparelho, fonte
 // fora ou camada do bot — manda o print do painel.
-const { execFile } = require('child_process');
 const dns = require('dns');
 const axios = require('axios');
 const { responder } = require('../utils/header');
@@ -25,15 +24,29 @@ function testarDns(host) {
     });
   });
 }
-function testarYtDlp() {
+async function testarBinarios() {
+  // v2.19.9: na host o que faltava era o MOTOR (yt-dlp/ffmpeg/
+  // ffprobe), não a API. Testa os três, já preparando o download
+  // local se faltar, e diz de onde cada um veio.
+  const binarios = require('../utils/binarios');
   const inicio = Date.now();
-  return new Promise((resolve) => {
-    execFile('yt-dlp', ['--version'], { timeout: 10000 }, (e, stdout) => {
-      const ms = Date.now() - inicio;
-      if (e) resolve({ nome: 'yt-dlp (motor do $play)', ok: false, detalhe: (e.code === 'ENOENT' ? 'não instalado no Termux' : 'não rodou: ' + e.message) });
-      else resolve({ nome: 'yt-dlp (motor do $play)', ok: true, detalhe: 'versão ' + String(stdout).trim() + ' em ' + ms + 'ms' });
-    });
+  const e = await binarios.prepararBinarios();
+  const ms = Date.now() - inicio;
+  const linha = (nome, rotulo) => ({
+    nome: rotulo,
+    ok: !!e[nome],
+    detalhe: e[nome]
+      ? String(e[nome]).slice(0, 45) + ' (' + (e.origem[nome] || '?') + ')'
+      : 'NÃO encontrado aqui — download/comando de mídia quebra neste aparelho/host',
   });
+  const ffprobe = e.ffprobe
+    ? linha('ffprobe', 'ffprobe (validação)')
+    : { nome: 'ffprobe (validação)', ok: !!e.ffmpeg, detalhe: e.ffmpeg ? 'sem ffprobe aqui — validação em JS ativa (ok)' : 'NÃO encontrado e sem ffmpeg' };
+  return [
+    linha('yt-dlp', 'yt-dlp (motor do $play)'),
+    linha('ffmpeg', 'ffmpeg (conversão)'),
+    ffprobe,
+  ].map(r => ({ ...r, detalhe: r.detalhe + ' · ' + ms + 'ms' }));
 }
 
 module.exports = {
@@ -46,13 +59,14 @@ module.exports = {
       await responder(sock, msg.key.remoteJid, msg, '🔒 Esse comando é só do dono do bot 👑');
       return;
     }
-    await responder(sock, msg.key.remoteJid, msg, '🩺 Testando as APIs daqui do celular, um instante...');
+    await responder(sock, msg.key.remoteJid, msg, '🩺 Testando as APIs daqui de onde o bot roda, um instante...');
     // Ordem real de uso (v2.19.7): GIF nekos.best -> nekos.life
     // -> waifu.pics (reserva tardia). Cada host testado com o
     // UA que o bot usa de verdade (Danbooru/nekos.best dao 403
     // pra UA de navegador — o ❌ 403 antigo era falso alarme).
     const alvos = [
       ['YouTube ($play)', 'https://www.youtube.com/generate_204'],
+      ['SoundCloud (reserva $play)', 'https://soundcloud.com/'],
       ['GIF interações (nekos.best)', apis.get('nekosbest') + '/api/v2/hug'],
       ['GIF reserva (nekos.life)', apis.get('nekos') + '/api/v2/img/hug'],
       ['GIF reserva tardia (waifu.pics)', apis.get('waifu') + '/sfw/kiss'],
@@ -67,9 +81,10 @@ module.exports = {
       ['Música info (Deezer)', apis.get('deezer') + '/chart/0/tracks?limit=1'],
       ['Voz ($audio)', apis.get('audio') + '/translate_tts?ie=UTF-8&tl=pt-BR&client=tw-ob&q=oi'],
     ];
+    const binarios = await testarBinarios();
     const resultados = await Promise.all([
       testarDns('www.youtube.com'),
-      testarYtDlp(),
+      ...binarios.map(r => Promise.resolve(r)),
       ...alvos.map(([nome, url]) => rede.testarHost(axios, nome, url, { timeout: 8000 })),
     ]);
     const ok = resultados.filter(r => r.ok).length;
@@ -79,9 +94,10 @@ module.exports = {
     const ytOk = resultados.find(r => r.nome.startsWith('YouTube')).ok;
     const mais18 = resultados.filter(r => r.nome.startsWith('+18'));
     if (ok === resultados.length) veredito = 'Tudo respondeu daqui ✅ Se algum comando falhar agora, é a fonte daquele comando, não a rede.';
-    else if (!dnsOk || ok <= 2) veredito = 'Quase nada respondeu: parece rede/DNS dentro do Termux. Troca Wi-Fi/dados móveis, liga/desliga o modo avião e roda de novo.';
+    else if (!dnsOk || ok <= 2) veredito = 'Quase nada respondeu: parece rede/DNS de onde o bot roda. Confere a internet do aparelho/host e roda de novo.';
     else if (mais18.every(r => !r.ok) && ytOk) veredito = 'Só o +18 caiu daqui: fonte fora ou operadora/rede bloqueando esses hosts. O resto do bot está de pé.';
     else if (!ytOk && ok >= resultados.length - 2) veredito = 'Só o YouTube não respondeu: problema no caminho do $play (yt-dlp/YouTube), não nas outras APIs.';
+    else if (resultados.some(r => /yt-dlp|ffmpeg|ffprobe/.test(r.nome) && !r.ok)) veredito = 'Falta motor de mídia aqui (yt-dlp/ffmpeg/ffprobe ❌ acima): é isso que quebra $play/download nesta host/aparelho, não a API.';
     else veredito = ok + ' de ' + resultados.length + ' responderam. Os ❌ acima são as fontes fora agora; o bot usa reserva onde tem.';
     const disj = rede.estadoDisjuntor().filter(d => d.aberto);
     const linhaDisj = disj.length
