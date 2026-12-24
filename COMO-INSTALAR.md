@@ -91,11 +91,13 @@ cd M4-bot
 
 Cole isso dentro da pasta `M4-bot`:
 ```
-bash install.sh
+bash install.sh --completo
 ```
 
-O que isso faz: instala as bibliotecas do bot, cria o arquivo `.env`
-se ele não existir, e testa os comandos com `npm test`.
+O que isso faz: instala as bibliotecas do bot, ffmpeg e yt-dlp, cria o
+arquivo `.env` se ele não existir, e testa os comandos com `npm test`.
+(Sem `--completo` ele só instala as bibliotecas — é o modo leve que o
+`$atualizar` usa; ffmpeg/yt-dlp o bot baixa sozinho ao ligar.)
 
 Espere terminar. Se aparecer no final:
 ```

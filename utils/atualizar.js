@@ -221,28 +221,70 @@ function conferirSintaxe(raiz) {
     if (r.status !== 0) throw new Error('arquivo novo com erro de sintaxe: ' + rel);
   }
 }
-function rodar(comando, args, cwd, timeoutMs) {
+function rodar(comando, args, cwd, timeoutMs, envExtra) {
   return new Promise((resolve) => {
-    const filho = spawn(comando, args, { cwd, env: process.env });
+    const filho = spawn(comando, args, { cwd, env: Object.assign({}, process.env, envExtra || {}) });
     let saida = '';
-    const juntar = (d) => { saida = (saida + d.toString()).slice(-8000); process.stdout.write(d); };
+    let estourou = false;
+    const juntar = (d) => { saida = (saida + d.toString()).slice(-12000); process.stdout.write(d); };
     if (filho.stdout) filho.stdout.on('data', juntar);
     if (filho.stderr) filho.stderr.on('data', juntar);
-    const timer = setTimeout(() => { try { filho.kill('SIGKILL'); } catch (e) {} }, timeoutMs || 600000);
-    filho.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, erro: e.message, saida }); });
-    filho.on('close', (codigo) => { clearTimeout(timer); resolve({ ok: codigo === 0, codigo, saida }); });
+    const timer = setTimeout(() => { estourou = true; try { filho.kill('SIGKILL'); } catch (e) {} }, timeoutMs || 600000);
+    filho.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, erro: e.message, saida, timeout: estourou }); });
+    filho.on('close', (codigo) => { clearTimeout(timer); resolve({ ok: codigo === 0 && !estourou, codigo, saida, timeout: estourou }); });
   });
 }
-async function instalarDependencias(raiz, avisar) {
-  // install.sh faz tudo no terminal: npm install, ffmpeg, yt-dlp e
-  // npm test. Se ele não existir, cai pro npm install direto.
-  if (fs.existsSync(path.join(raiz, 'install.sh'))) {
-    await avisar('📦 Instalando as dependências no terminal (npm, ffmpeg, yt-dlp)... isso pode demorar um pouco, não fecha o Termux.');
-    return rodar('bash', ['install.sh'], raiz, 15 * 60 * 1000);
+// Última linha útil do erro pra mandar no WhatsApp (não só "olha o
+// terminal"): prefere linha de erro do npm/Node, senão a última linha.
+function ultimaLinhaErro(resultado) {
+  if (!resultado) return '';
+  if (resultado.timeout) return 'a instalação passou do tempo limite e foi interrompida';
+  const texto = String(resultado.saida || resultado.erro || '');
+  const linhas = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const deErro = linhas.filter(l => /npm error|npm ERR!|error|erro|failed|falhou|EACCES|ENOSPC|ENOMEM|Cannot find|not found/i.test(l));
+  const escolhida = deErro.length ? deErro[deErro.length - 1] : (linhas[linhas.length - 1] || resultado.erro || '');
+  return String(escolhida).replace(/\s+/g, ' ').slice(0, 300);
+}
+// Dependências mudaram entre a versão instalada e a nova? Se não
+// mudaram e o node_modules já existe, instalar de novo é só risco
+// (tempo/memória/disco na host) sem ganho nenhum: pula.
+function dependenciasIguais(pkgVelho, pkgNovo) {
+  const pegar = (p) => JSON.stringify({
+    d: (p && p.dependencies) || {},
+    o: (p && p.optionalDependencies) || {},
+    dev: (p && p.devDependencies) || {},
+  });
+  return pegar(pkgVelho) === pegar(pkgNovo);
+}
+function nodeModulesPronto(raiz) {
+  try {
+    return fs.existsSync(path.join(raiz, 'node_modules', 'baileys', 'package.json'))
+      && fs.existsSync(path.join(raiz, 'node_modules', 'axios', 'package.json'));
+  } catch (e) { return false; }
+}
+async function instalarDependencias(raiz, avisar, opcoes) {
+  const opts = opcoes || {};
+  // Dependências iguais + node_modules presente: pula a instalação.
+  if (opts.pkgVelho && opts.pkgNovo && dependenciasIguais(opts.pkgVelho, opts.pkgNovo) && nodeModulesPronto(raiz)) {
+    await avisar('📦 Dependências iguais às da versão anterior, pulando a instalação (atualização leve) ⚡');
+    return { ok: true, pulou: true, saida: '' };
   }
-  await avisar('📦 Instalando as dependências no terminal (npm install)...');
-  return rodar(process.platform === 'win32' ? 'npm.cmd' : 'npm',
-    ['install', '--no-audit', '--no-fund', '--no-optional'], raiz, 15 * 60 * 1000);
+  // Leve sempre no atualizar: só npm install. Sem npm test e sem
+  // baixar ffmpeg/yt-dlp aqui (o boot baixa em segundo plano) — era
+  // isso que estourava tempo/memória na host e derrubava o update.
+  const env = { M4_ATUALIZANDO: '1', M4_INSTALL_LEVE: '1' };
+  const timeout = opts.timeoutMs || 10 * 60 * 1000;
+  const tentar = () => fs.existsSync(path.join(raiz, 'install.sh'))
+    ? rodar('bash', ['install.sh', '--leve'], raiz, timeout, env)
+    : rodar(process.platform === 'win32' ? 'npm.cmd' : 'npm',
+      ['install', '--no-audit', '--no-fund', '--no-optional'], raiz, timeout, env);
+  await avisar('📦 Instalando as dependências (só o necessário, sem baixar nada pesado)...');
+  let r = await tentar();
+  if (!r.ok) {
+    await avisar('⚠️ A instalação falhou uma vez, tentando de novo...');
+    r = await tentar();
+  }
+  return r;
 }
 function reiniciar(raiz) {
   const filho = spawn(process.execPath, [path.join(raiz, 'index.js')], {
@@ -318,18 +360,26 @@ async function atualizar(opcoes) {
     const totalNovo = contarComandos(origem);
     if (totalNovo < 10) throw new Error('a versão baixada veio sem comandos, cancelei por segurança');
 
+    const pkgVelho = lerJson(path.join(raiz, 'package.json'));
     await avisar('💾 Fazendo backup do código atual e aplicando a versão nova...\n(.env, sessão e dados ficam intactos)');
     backup = fazerBackup(raiz);
     aplicarCodigo(origem, raiz, { espelhar: true });
-    conferirSintaxe(raiz);
+    try {
+      conferirSintaxe(raiz);
+    } catch (e) {
+      try { restaurarBackup(raiz, backup); } catch (e2) {}
+      return { ok: false, motivo: 'sintaxe-falhou', local, remoto: remoto.versao,
+        mensagem: `❌ A versão nova veio com erro (${e.message}), então voltei o código pra versão *${local}* pra não deixar o bot quebrado.` };
+    }
 
-    const instalacao = opts.instalar ? await opts.instalar(raiz, avisar) : await instalarDependencias(raiz, avisar);
+    const instalacao = opts.instalar ? await opts.instalar(raiz, avisar) : await instalarDependencias(raiz, avisar, { pkgVelho, pkgNovo });
     if (!instalacao.ok) {
       // Instalação quebrou: volta o código anterior pra não deixar
-      // o bot morto, e avisa. Dados/sessão não foram tocados.
+      // o bot morto, e avisa com a última linha do erro aqui mesmo.
       try { restaurarBackup(raiz, backup); } catch (e) {}
-      return { ok: false, motivo: 'instalacao-falhou', local, remoto: remoto.versao,
-        mensagem: `❌ A instalação das dependências falhou, então voltei o código pra versão *${local}* pra não deixar o bot quebrado.\n\nOlha o terminal pra ver o erro e tenta $atualizar de novo.` };
+      const detalhe = ultimaLinhaErro(instalacao);
+      return { ok: false, motivo: 'instalacao-falhou', local, remoto: remoto.versao, detalhe,
+        mensagem: `❌ A instalação das dependências falhou, então voltei o código pra versão *${local}* pra não deixar o bot quebrado.${detalhe ? `\n\n🧾 Erro: ${detalhe}` : ''}\n\nTenta $atualizar de novo daqui a pouco.` };
     }
 
     try {
@@ -357,4 +407,5 @@ async function atualizar(opcoes) {
 module.exports = {
   atualizar, compararVersoes, versaoLocal, extrairZip, aplicarCodigo,
   fazerBackup, restaurarBackup, conferirRaiz, contarComandos, REPO, RAIZ,
+  dependenciasIguais, nodeModulesPronto, ultimaLinhaErro, instalarDependencias,
 };
